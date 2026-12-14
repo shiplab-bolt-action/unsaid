@@ -90,7 +90,8 @@ def predict_one(
     system: str = "",
 ) -> dict:
     last_error = ""
-    for attempt in range(retries + 1):
+    attempt = 0
+    while attempt <= retries:
         try:
             raw, latency = chat(
                 base_url, model, row["instruction"], api_key, max_tokens, temperature, system
@@ -104,16 +105,25 @@ def predict_one(
             }
         except urllib.error.HTTPError as exc:
             last_error = f"HTTP {exc.code}"
-            if exc.code in (429, 500, 502, 503, 504) and attempt < retries:
+            if exc.code == 429:
+                # レート制限は待てば通る。Retry-After があれば従う。
+                wait = float(exc.headers.get("Retry-After") or 0) or min(30.0, 2.0 ** min(attempt, 5))
+                time.sleep(wait)
+                attempt += 1
+                continue
+            if exc.code in (500, 502, 503, 504) and attempt < retries:
                 time.sleep(2 * (attempt + 1))
+                attempt += 1
                 continue
             break
         except (urllib.error.URLError, KeyError, json.JSONDecodeError) as exc:
             last_error = str(exc)
             if attempt < retries:
                 time.sleep(2 * (attempt + 1))
+                attempt += 1
                 continue
             break
+        attempt += 1
     return {"id": row["id"], "raw": None, "error": last_error, "model": model}
 
 
@@ -147,13 +157,18 @@ def main() -> int:
     if args.limit:
         rows = rows[: args.limit]
 
+    all_ids = [row["id"] for row in rows]
     done: dict[str, dict] = {}
     if args.skip_existing and args.output.exists():
         for line in args.output.read_text(encoding="utf-8").splitlines():
-            if line:
-                record = json.loads(line)
+            if not line:
+                continue
+            record = json.loads(line)
+            # 成功済みだけ残す。失敗した行は再試行する。
+            if record.get("raw") is not None:
                 done[record["id"]] = record
         rows = [r for r in rows if r["id"] not in done]
+        print(f"resume: {len(done)} done, {len(rows)} to run", file=sys.stderr)
 
     started = time.time()
     results: list[dict] = []
@@ -178,12 +193,12 @@ def main() -> int:
                 rate = i / max(1e-9, time.time() - started)
                 print(f"  {i}/{len(futures)}  {rate:.1f}/s", file=sys.stderr)
 
-    order = {row["id"]: index for index, row in enumerate(rows)}
-    results.sort(key=lambda r: order.get(r["id"], 0))
+    merged = {**done, **{r["id"]: r for r in results}}
+    order = {rid: index for index, rid in enumerate(all_ids)}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8") as out:
-        for record in [*done.values(), *results]:
-            out.write(json.dumps(record, ensure_ascii=False) + "\n")
+        for rid in sorted(merged, key=lambda x: order.get(x, 0)):
+            out.write(json.dumps(merged[rid], ensure_ascii=False) + "\n")
 
     failed = sum(1 for r in results if r.get("raw") is None)
     print(f"wrote {args.output} ({len(results)} rows, {failed} failed)", file=sys.stderr)
