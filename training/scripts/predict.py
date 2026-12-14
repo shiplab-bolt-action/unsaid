@@ -93,7 +93,7 @@ def predict_one(
     for attempt in range(retries + 1):
         try:
             raw, latency = chat(
-                base_url, model, row["prompt"], api_key, max_tokens, temperature, system
+                base_url, model, row["instruction"], api_key, max_tokens, temperature, system
             )
             return {
                 "id": row["id"],
