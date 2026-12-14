@@ -18,5 +18,5 @@ build:
 	$(UV_RUN) python -m compileall -q *.py training/train.py
 	node --check web/app.js
 	mkdir -p dist
-	$(UV_RUN) python -m zipfile -c dist/unsaid.zip app.py engine.py scenarios.py inference.py policy.py examples web README.md pyproject.toml uv.lock .python-version
+	$(UV_RUN) python -m zipfile -c dist/unsaid.zip app.py engine.py scenarios.py inference.py policy.py examples web README.md README.ja.md pyproject.toml uv.lock .python-version
 	$(UV_RUN) python -m zipfile -t dist/unsaid.zip

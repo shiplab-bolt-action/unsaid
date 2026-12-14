@@ -1,12 +1,83 @@
-# Unsaid の学習と独立評価
+# Unsaid
 
-## 公式仕様と選定
+[English](README.md) · **日本語**
+
+**Unit tests for human knowledge.**　人間の知識に、テストコードを
+
+A testing framework for human knowledge, built for the AI agent era.
+
+業務マニュアルを判断のテストに変えます。判断できない入力を担当者に提示し、承認した規則で同じ入力を再実行します。初回は架空の返品規定を読み込みます。
+
+## 起動
+
+[uv](https://docs.astral.sh/uv/getting-started/installation/) をインストールし、リポジトリ直下で実行します。Python 3.12 は uv が管理します。アプリ本体は標準ライブラリだけで動作します。
+
+```sh
+uv run --locked --no-dev python app.py
+```
+
+http://127.0.0.1:8765 を開きます。文書ごとに独立したスイートを持ち、SQLite に版と実行結果を保存します。デモを分けるには新しいパスを指定して起動します。
+
+```sh
+UNSAID_DB=demo.sqlite PORT=8766 uv run --locked --no-dev python app.py
+```
+
+ローカル単独利用向けです。認証や暗号化はありません。DB を保護し、インターネットに直接公開しないでください。配布は下記の make build で作成する dist/unsaid.zip を展開し、展開先で uv run --locked --no-dev python app.py を実行します。ZIP は UI と実行エンジンのみを含み、データ生成・学習・評価はリポジトリから実行します。
+
+## 3 分デモ
+
+- 0:00–0:30　2026 年、返金業務を任された AI が、解約済みカードへの返金で止まる。ここで代替手段を勝手に決めてよいかを問いかけます。
+- 0:30–1:10　Overview の 16 件から Test Suites を開きます。返品の 29・30・31 日と、返金の「決済有効 = false」を比較します。判定根拠の Trace には一致、非一致、情報不足が true、false、null で記録されます。
+- 1:10–2:05　Review Queue の返金を開き、末尾の修正案で上長確認を選びます。変更を確認 → 承認して再テスト。未解決が 3 件から 2 件になります。v1 と比較し、交換の矛盾と曖昧な原文が残っていることを示します。
+- 2:05–2:35　交換で不良品とセール品が重なる場合を確認。規則の優先度を変えると競合が解消すること、他の判断の変化も追えることを示します。
+- 2:35–3:00　Benchmarks で測定範囲を説明。モデル接続済みならケース詳細の Analyze で結果と根拠を比較します。未接続時はローカル判定のみです。締めは「業務を渡す前に、人間がまだ決めていないことを見つける」。
+
+## 入力と解釈
+
+Documents で UTF-8 の .md / .txt または直接入力。64 KiB・100 行・各行 600 文字まで。空行と先頭の「# 」見出しを除き 1 行 1 規則です。Policies の JSON で原文、行番号、条件、版を確認します。
+
+```text
+購入後30日以内の未開封商品に限り返品を認める
+金額が5000円以上の場合、申請を禁止する
+Allow returns if days is at most 30
+返品: 開封済=true & 経過日数<=30 => escalate
+取消@法人: 残日数<7 | 当日=true => deny P2
+入室: 署名? & !停止=true except 代理=true => approve
+```
+
+条件式は !、空白で挟む &、空白で挟む | の順に結合します。括弧や小数、日時の直接比較は未対応です。経過日数などの整数を利用してください。値は整数、true / false、空白を含まない列挙値。* は無条件、? は存在検査。P の大きい方を優先し、同順位の異なる結論は競合です。allow / deny / approve / escalate は定義済みの判断、review は保留。入力の不足は明示的な禁止と区別します。
+
+ローカル抽出は限定した日英文型と上記の記法に対応します。曖昧語を含む未解釈行は AMBIGUOUS、その他の未対応行は UNPARSED として残します。原文の後に「 || 」と条件式付きの規則を追記して解釈を明示できます。モデルの下書きもこの形式で承認前に表示します。初回サンプル以外はプレビューで確認してから承認してください。
+
+## 設計と検証範囲
+
+- policy.py が原文と構造を対応付け、engine.py が三値論理、例外、スコープ、優先度を処理します。未知の上位条件が判断を変え得る場合は保留します。
+- scenarios.py は既存ケースを先に保持し、代表値、整数境界、スコープ外、二因子、組合せを重複排除して最大 240 件まで生成します。全組合せの網羅保証はありません。OTHER は列挙外入力、__outside__ は範囲外の試験値です。変異テストは最大 60 変異の判定差を集計します。検出できない等価変異も分母に含みます。
+- app.py は各操作で文書・結果を追記保存し、古い版からの更新を拒否します。履歴画面は直近 50 版。回帰の基準は過去の判断または手動設定した期待値です。却下はレビューを閉じ、判定自体を維持します。修正案の上長確認は編集可能な定型案です。
+- inference.py が許可された操作でだけ外部推論を呼び出します。ユーザー入力を system 指示と分離し、未知の ID や不正な出力を拒否します。原文への埋め込み指示を完全に排除する保証はありません。ツール実行権は付与しません。再テストではモデル結果を過去版に保存し、新しい版の外部判定は手動で再実行します。
+
+アプリとデータ生成で判定器を共有し、規則の二重実装を避けています。[OPA](https://www.openpolicyagent.org/docs/policy-language) の未定義、[DMN](https://docs.camunda.io/docs/components/modeler/dmn/decision-table-hit-policy/) の複数一致を参考に最高優先度で合意を確認。[SNLI](https://nlp.stanford.edu/projects/snli/) の中立と矛盾の区別を意味判定にも反映。[fast-check](https://fast-check.dev/docs/introduction/why-property-based/) の再現可能な入力生成と [Stryker](https://stryker-mutator.io/) の変異検出を採用。
+
+## 開発・テスト
+
+Python 3.12、Node 24、Google Chrome、make を使用します。
+
+```sh
+uv sync --locked
+make check test e2e build
+uv run --locked python dataset.py 2026
+uv run --locked python bench.py --control
+```
+
+Chrome E2E は一時 DB と動的ポートを利用します。本番文書や課金 API を使用しません。ベンチマーク再測定後はブラウザを再読み込みしてください。
+
+## Adaption でのモデル学習
 
 [対応モデル表](https://docs.adaptionlabs.ai/autoscientist/supported-models/) には Qwen 3.5 の 0.8B / 4B / 9B、Qwen 3.6 35B、Gemma、Llama、Mistral、GPT-OSS などが掲載されています。今回は [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) を第一候補にしました。日英の構造化出力を比較しやすい多言語モデルで、9B より小さく、SFT と LoRA に対応します。日本語での精度、速度、費用対効果は未測定です。時点・契約により異なるため check で一覧を再取得します。
 
 [AutoScientist](https://docs.adaptionlabs.ai/autoscientist/running-autoscientist/) の instruction は通常 1,000 実効行、対象の大型モデルは 10,000 行、alignment は 12,000 実効選好ペアが最低条件です。実効行数は元データと拡張分の合計です。今回は既知の正解を保持するため自動拡張を指定せず、[raw CSV](https://docs.adaptionlabs.ai/autoscientist/run-on-non-adapted-data/) の instruction を prompt、response を completion に割り当てます。
 
-## 実行手順
+### 実行手順
 
 1. ルートで uv run --locked python dataset.py 2026 を実行。training/data/manifest.json と CSV を確認します。訓練には架空規則だけを使い、テスト CSV と実文書をアップロードしません。
 2. uv の training グループで SDK を使用します。ADAPTION_API_KEY をシェルのシークレット管理から渡します。.env.example は変数の一覧です。アプリは .env を自動読込しません。

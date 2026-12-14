@@ -1,64 +1,64 @@
 # Unsaid
 
-**Unit tests for human knowledge.**　人間の知識に、テストコードを
+**English** · [日本語](README.ja.md)
+
+**Unit tests for human knowledge.**
 
 A testing framework for human knowledge, built for the AI agent era.
 
-業務マニュアルを判断のテストに変えます。判断できない入力を担当者に提示し、承認した規則で同じ入力を再実行します。初回は架空の返品規定を読み込みます。
+Unsaid turns a manual into test cases. When the rules leave a decision open, a reviewer can inspect the source, approve a change and rerun the same cases. The first run loads a fictional returns policy.
 
-## 起動
+## Quick start
 
-uv と Python 3.12 を使用し、リポジトリ直下で実行。アプリ本体は標準ライブラリだけで動作します。
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run this from the repository root. uv manages Python 3.12. The app uses only the standard library.
 
 ```sh
-uv run --locked --no-dev python dataset.py 2026
 uv run --locked --no-dev python app.py
 ```
 
-http://127.0.0.1:8765 を開きます。文書ごとに独立したスイートを持ち、SQLite に版と実行結果を保存します。デモを分けるには新しいパスを指定して起動します。
+Open <http://127.0.0.1:8765>. Each document has its own suite. SQLite stores revisions and results. To start a separate demo, choose a fresh database path.
 
 ```sh
 UNSAID_DB=demo.sqlite PORT=8766 uv run --locked --no-dev python app.py
 ```
 
-ローカル単独利用向けです。認証や暗号化はありません。DB を保護し、インターネットに直接公開しないでください。配布は下記の make build で作成する dist/unsaid.zip を展開し、展開先で uv run --locked --no-dev python app.py を実行します。ZIP は UI と実行エンジンのみを含み、データ生成・学習・評価はリポジトリから実行します。
+Use this app locally with one user. It has no authentication or database encryption. Protect the database and keep the server off the public internet. To distribute the runtime, run `make build`, extract `dist/unsaid.zip` and run the quick start command in the extracted directory. Data generation, training and evaluation require the repository.
 
-## 3 分デモ
+## Three-minute demo
 
-- 0:00–0:30　2026 年、返金業務を任された AI が、解約済みカードへの返金で止まる。ここで代替手段を勝手に決めてよいかを問いかけます。
-- 0:30–1:10　Overview の 16 件から Test Suites を開きます。返品の 29・30・31 日と、返金の「決済有効 = false」を比較します。判定根拠の Trace には一致、非一致、情報不足が true、false、null で記録されます。
-- 1:10–2:05　Review Queue の返金を開き、末尾の修正案で上長確認を選びます。変更を確認 → 承認して再テスト。未解決が 3 件から 2 件になります。v1 と比較し、交換の矛盾と曖昧な原文が残っていることを示します。
-- 2:05–2:35　交換で不良品とセール品が重なる場合を確認。規則の優先度を変えると競合が解消すること、他の判断の変化も追えることを示します。
-- 2:35–3:00　Benchmarks で測定範囲を説明。モデル接続済みならケース詳細の Analyze で結果と根拠を比較します。未接続時はローカル判定のみです。締めは「業務を渡す前に、人間がまだ決めていないことを見つける」。
+1. **0:00–0:30** An agent must refund a purchase, but the original card is closed. Who can authorize an alternative?
+2. **0:30–1:10** Open Test Suites. Compare returns on days 29, 30 and 31 with the refund case where `決済有効 = false`. In Trace, true means match, false means no match and null means insufficient input.
+3. **1:10–2:05** Open the refund in Review Queue. Inspect the proposed escalation, preview it and approve the retest. Open issues drop from three to two. Compare with v1 to see which decisions changed.
+4. **2:05–2:35** Inspect the conflicting exchange rules for an item that is both defective and on sale. Assign a higher priority and check for regressions.
+5. **2:35–3:00** Explain the scope of Benchmarks. With a configured model, use Analyze to compare its evidence with the engine trace. Offline, only the local engine evaluates the manual.
 
-## 入力と解釈
+## Writing policies
 
-Documents で UTF-8 の .md / .txt または直接入力。64 KiB・100 行・各行 600 文字まで。空行と先頭の「# 」見出しを除き 1 行 1 規則です。Policies の JSON で原文、行番号、条件、版を確認します。
+Use Documents to paste text or import UTF-8 Markdown or TXT files. Limits are 64 KiB, 100 lines and 600 characters per line. Write one rule per line. Blank lines and headings starting with `# ` are skipped. Inspect the original text, line number, conditions and version in Policies.
 
 ```text
-購入後30日以内の未開封商品に限り返品を認める
-金額が5000円以上の場合、申請を禁止する
 Allow returns if days is at most 30
-返品: 開封済=true & 経過日数<=30 => escalate
-取消@法人: 残日数<7 | 当日=true => deny P2
-入室: 署名? & !停止=true except 代理=true => approve
+returns: opened=true & days<=30 => escalate
+cancel@business: remaining<7 | same_day=true => deny P2
+entry: signature? & !suspended=true except proxy=true => approve
 ```
 
-条件式は !、空白で挟む &、空白で挟む | の順に結合します。括弧や小数、日時の直接比較は未対応です。経過日数などの整数を利用してください。値は整数、true / false、空白を含まない列挙値。* は無条件、? は存在検査。P の大きい方を優先し、同順位の異なる結論は競合です。allow / deny / approve / escalate は定義済みの判断、review は保留。入力の不足は明示的な禁止と区別します。
+Operators bind in order of `!`, space-delimited ` & `, then space-delimited ` | `. Values can be integers, booleans or single-token enums. Use integer offsets for dates. Parentheses, decimals and direct timestamp comparisons are unsupported. Use `*` for unconditional rules and `?` for presence. Higher P wins. Equal top priorities with different outcomes conflict. Valid outcomes are allow, deny, approve and escalate. Use review for a pending decision.
 
-ローカル抽出は限定した日英文型と上記の記法に対応します。曖昧語を含む未解釈行は AMBIGUOUS、その他の未対応行は UNPARSED として残します。原文の後に「 || 」と条件式付きの規則を追記して解釈を明示できます。モデルの下書きもこの形式で承認前に表示します。初回サンプル以外はプレビューで確認してから承認してください。
+Local extraction supports limited Japanese and English patterns and the syntax above. Unrecognized lines with ambiguity markers become AMBIGUOUS. Other unsupported lines become UNPARSED. Append ` || ` and an explicit rule to preserve the original wording. Inspect model drafts in this format before approval.
 
-## 設計と検証範囲
+## Architecture and test boundaries
 
-- policy.py が原文と構造を対応付け、engine.py が三値論理、例外、スコープ、優先度を処理します。未知の上位条件が判断を変え得る場合は保留します。
-- scenarios.py は既存ケースを先に保持し、代表値、整数境界、スコープ外、二因子、組合せを重複排除して最大 240 件まで生成します。全組合せの網羅保証はありません。OTHER は列挙外入力、__outside__ は範囲外の試験値です。変異テストは最大 60 変異の判定差を集計します。検出できない等価変異も分母に含みます。
-- app.py は各操作で文書・結果を追記保存し、古い版からの更新を拒否します。履歴画面は直近 50 版。回帰の基準は過去の判断または手動設定した期待値です。却下はレビューを閉じ、判定自体を維持します。修正案の上長確認は編集可能な定型案です。
-- inference.py が許可された操作でだけ外部推論を呼び出します。ユーザー入力を system 指示と分離し、未知の ID や不正な出力を拒否します。原文への埋め込み指示を完全に排除する保証はありません。ツール実行権は付与しません。再テストではモデル結果を過去版に保存し、新しい版の外部判定は手動で再実行します。
-- [設計メモ](docs/plan.md)・[モデルと評価](docs/model.md) を参照してください。
+- `policy.py` links each rule to its source. `engine.py` evaluates three-valued conditions, exceptions, scope and priority. When missing information could change the outcome, the decision stays open.
+- `scenarios.py` retains existing cases first, then generates representative values, integer boundaries, scope checks, pairs and combinations. The cap is 240 unique cases. Exhaustive coverage is not guaranteed. OTHER and __outside__ represent enum and scope probes. Mutation testing compares up to 60 variants, including equivalent mutations.
+- `app.py` appends snapshots and rejects stale edits. History displays the last 50 versions. Regression checks use a prior decision or manual expectation. Dismissing a proposal preserves the test result. The escalation draft is an editable template.
+- `inference.py` separates instructions from document data, rejects invalid outputs and unknown rule IDs, and provides no tool access. Embedded instructions can still influence model output. Retests preserve earlier model responses in history. Request fresh analysis manually.
 
-## 開発・テスト
+The app and data generator share the engine. Design references include [OPA undefined decisions](https://www.openpolicyagent.org/docs/policy-language), [DMN hit policies](https://docs.camunda.io/docs/components/modeler/dmn/decision-table-hit-policy/), [SNLI](https://nlp.stanford.edu/projects/snli/), [fast-check](https://fast-check.dev/docs/introduction/why-property-based/) and [Stryker](https://stryker-mutator.io/).
 
-Python 3.12、Node 24、Google Chrome、make を使用します。
+## Development
+
+Install Node 24, Google Chrome and make alongside uv.
 
 ```sh
 uv sync --locked
@@ -67,4 +67,65 @@ uv run --locked python dataset.py 2026
 uv run --locked python bench.py --control
 ```
 
-Chrome E2E は一時 DB と動的ポートを利用します。本番文書や課金 API を使用しません。ベンチマーク再測定後はブラウザを再読み込みしてください。
+The browser test uses a temporary database and a dynamic port. It does not call paid APIs. Reload the app after benchmarking.
+
+## Training with Adaption
+
+The proposed base is [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), a multilingual model with SFT and LoRA support. Japanese accuracy, inference speed and cost remain unverified. Check the [model catalog](https://docs.adaptionlabs.ai/autoscientist/supported-models/) and your account before training.
+
+[AutoScientist](https://docs.adaptionlabs.ai/autoscientist/running-autoscientist/) generally requires 1,000 effective instruction rows, 10,000 for certain large models or 12,000 preference pairs for alignment. Effective rows include augmentation. This workflow uses [raw CSV](https://docs.adaptionlabs.ai/autoscientist/run-on-non-adapted-data/) without requesting augmentation. It maps instruction to prompt and response to completion.
+
+1. Generate the dataset using the development commands. Inspect `training/data/manifest.json` and the CSV files. Only synthetic training rows are uploaded. Keep evaluation data and real manuals private.
+2. Supply `ADAPTION_API_KEY` through your shell's secret manager. The app does not automatically load .env files. The training dependency group installs the SDK on demand.
+
+```sh
+uv run --locked --group training python training/train.py check
+```
+
+3. Check training and expansion charges against available credits in the [order summary](https://docs.adaptionlabs.ai/runbooks/autoscientist-app-walkthrough/). The create API has no estimate mode. Do not launch without a confirmed budget or repeat an order placed in the dashboard.
+4. The next launch command uploads data and starts a **paid job** with one iteration and no enforced spending cap. Save the returned ID as RUN_ID.
+
+```sh
+uv run --locked --group training python training/train.py launch --approve-cost
+uv run --locked --group training python training/train.py download --run-id "$RUN_ID"
+```
+
+5. Download reports status and best_win_rate, saving the [best available checkpoint](https://docs.adaptionlabs.ai/autoscientist/download-the-model/) to `training/Unsaid.tgz`. The [training win rate](https://docs.adaptionlabs.ai/autoscientist/interpreting-results/) measures pairwise wins on dataset-derived evaluations. The [community leaderboard](https://adaptionlabs.ai/auto-scientist-leaderboard) ranks submitted runs by domain. Hackathon submission and tie-breaking details are unverified.
+6. Direct serving of arbitrary training run IDs through [Adaption inference](https://docs.adaptionlabs.ai/inference-stacks/models/) is unverified. For a LoRA archive, check the base model, rank and adapter path. The following [vLLM example](https://docs.vllm.ai/en/stable/features/lora/) requires a compatible GPU environment and has not been tested with a trained Unsaid checkpoint.
+
+```sh
+mkdir -p training/checkpoint
+tar xf training/Unsaid.tgz -C training/checkpoint
+vllm serve Qwen/Qwen3.5-4B --host 127.0.0.1 --enable-lora --max-lora-rank 64 --lora-modules Unsaid=training/checkpoint
+```
+
+7. In another shell, set the full chat completions URL. For remote inference use a trusted HTTPS host and supply MODEL_KEY if required. Verify the served model before assigning MODEL_KIND.
+
+```sh
+export MODEL_URL=http://127.0.0.1:8000/v1/chat/completions
+export MODEL_KIND=adaption
+export MODEL_ID=Unsaid
+uv run --locked python app.py
+```
+
+Draft extraction sends unparsed lines. Analyze sends all rule texts and IDs in the current document plus the action, scope and selected inputs. Generate edge case sends the same data, validates a new scenario and requests a second inference. Standard local runs make no inference calls. The training target is gap detection. Extraction and scenario quality remain unverified. Review evidence and edit proposals before approval.
+
+## Unsaid Bench
+
+The generator uses independent seeded streams for 5,000 training rows (480 procedure examples), 500 validation rows and 500 held-out rows. Training covers returns, registration, purchasing, inventory and fallback procedures. Validation covers booking and education. Testing covers IT support and refunds. Each split uses distinct wording while sharing basic comparison logic. Checks cover labels, rendered terms, schema, duplicates and SHA-256 hashes. Human review is still needed for semantic fidelity.
+
+Ambiguity is excluded from automatic ground truth. Synthetic numeric scenarios cannot establish performance on real manuals or all fallback procedures. Tune on validation data and keep the test split fixed.
+
+```sh
+uv run --locked python bench.py --control
+MODEL_KIND=base MODEL_ID=Qwen/Qwen3.5-4B uv run --locked python bench.py --plain
+MODEL_KIND=base MODEL_ID=Qwen/Qwen3.5-4B uv run --locked python bench.py
+MODEL_KIND=adaption MODEL_ID=Unsaid uv run --locked python bench.py
+MODEL_KIND=general MODEL_ID="$GENERAL_MODEL" MODEL_URL="$GENERAL_URL" uv run --locked python bench.py
+```
+
+The local multinomial Naive Bayes control predicts label and evidence combinations from tokens and adjacent pairs, with template questions. Results go to `benchmarks/control.json`. Other runs can incur charges for 500 requests each. They store input hashes, provider details, outputs and measurements under `benchmarks/results`. Five consecutive invalid results at startup abort the run.
+
+Macro-F1 averages classes with positive support. Reports include per-class precision and recall. Gap recall counts detection of any missing, conflicting or ambiguous case. False positives are gaps predicted on resolved or out-of-scope inputs. Unsupported decision rate measures incorrect resolved predictions among all resolved predictions. Evidence requires an exact ID set. Validity measures schema compliance. Latency is mean sequential inference time. Invalid outputs count as errors. Undefined ratios are null.
+
+For question review, blind two reviewers to model identity and use the same 20 cases per model. Score factual grounding, whether an answer would settle the rule, and avoidance of leading or unnecessary questions from 0 to 2 each. Resolve disagreements against the source and record reasons. Human scoring is pending.
