@@ -1,0 +1,16 @@
+{
+  "dataset": "datasets/train.jsonl",
+  "rows": 13586,
+  "model": "Qwen/Qwen3.5-4B",
+  "training_method": "instruction",
+  "max_iterations": 1,
+  "augmentation_domain_rows": 0,
+  "augmentation_general_rows": 9058,
+  "effective_rows": 22644,
+  "general_ratio": 0.4,
+  "resume_run_id": null,
+  "dataset_id": "4563e644-1337-4360-afae-ad31f682e258",
+  "ingested_rows": 13586,
+  "run_id": "af95a1d7-512a-46ac-ae29-d1175d41ad17",
+  "created_at": "2026-12-15T00:27:17+0900"
+}

@@ -1,15 +1,41 @@
+# --- secrets ---
 .env
-*.sqlite*
-__pycache__/
-.venv/
-.ruff_cache/
-.mypy_cache/
-training/data/
-benchmarks/results/*.json
-training/*.tgz
-dist/
 .env.*
 !.env.example
 
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
 .venv-training/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# --- node ---
+node_modules/
+.next/
+out/
+
+# --- database ---
+*.sqlite*
+
+# --- generated / artifacts ---
+training/data/
+training/*.tgz
 training/checkpoint/
+training/adaption/artifacts/
+training/adaption/train.log
+training/results/pred-*.jsonl
+training/colab/*.zip
+benchmarks/results/*.json
+
+# --- model weights ---
+*.safetensors
+*.bin
+
+# --- os ---
+.DS_Store

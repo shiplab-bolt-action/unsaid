@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""OpenAI 互換エンドポイントで評価データを推論する。
+
+ベースモデル（vLLM / 各社 API）とファインチューニング後のモデルを
+同じコードパスで測るための薄いクライアント。
+
+    # vLLM（学習済みモデル）
+    uv run python scripts/predict.py \
+        --input data/test.full.jsonl \
+        --output results/pred-finetuned.jsonl \
+        --base-url http://localhost:8000/v1 --model unsaid
+
+    # Adaption のホステッドモデル（比較用の高性能 LLM）
+    uv run python scripts/predict.py \
+        --input data/test.full.jsonl \
+        --output results/pred-gemma.jsonl \
+        --base-url https://api.prod.adaptionlabs.ai/api/v1 \
+        --model gemma-4-31b-it --api-key-env ADAPTION_API_KEY
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from unsaid_training.env import load_dotenv  # noqa: E402
+
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
+
+
+def strip_fences(text: str) -> str:
+    return _FENCE.sub("", text).strip()
+
+
+def chat(
+    base_url: str,
+    model: str,
+    prompt: str,
+    api_key: str | None,
+    max_tokens: int,
+    temperature: float,
+) -> tuple[str, float]:
+    body = json.dumps(
+        {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+    ).encode()
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/chat/completions",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
+        },
+    )
+    started = time.perf_counter()
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        payload = json.loads(resp.read())
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    return payload["choices"][0]["message"]["content"], elapsed_ms
+
+
+def predict_one(
+    row: dict,
+    *,
+    base_url: str,
+    model: str,
+    api_key: str | None,
+    max_tokens: int,
+    temperature: float,
+    retries: int,
+) -> dict:
+    last_error = ""
+    for attempt in range(retries + 1):
+        try:
+            raw, latency = chat(base_url, model, row["prompt"], api_key, max_tokens, temperature)
+            return {
+                "id": row["id"],
+                "raw": raw,
+                "json": strip_fences(raw),
+                "latency_ms": round(latency, 1),
+                "model": model,
+            }
+        except urllib.error.HTTPError as exc:
+            last_error = f"HTTP {exc.code}"
+            if exc.code in (429, 500, 502, 503, 504) and attempt < retries:
+                time.sleep(2 * (attempt + 1))
+                continue
+            break
+        except (urllib.error.URLError, KeyError, json.JSONDecodeError) as exc:
+            last_error = str(exc)
+            if attempt < retries:
+                time.sleep(2 * (attempt + 1))
+                continue
+            break
+    return {"id": row["id"], "raw": None, "error": last_error, "model": model}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--input", type=Path, required=True)
+    ap.add_argument("--output", type=Path, required=True)
+    ap.add_argument("--base-url", default="http://localhost:8000/v1")
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--api-key-env", default=None)
+    ap.add_argument("--max-tokens", type=int, default=512)
+    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--concurrency", type=int, default=4)
+    ap.add_argument("--retries", type=int, default=2)
+    ap.add_argument("--skip-existing", action="store_true")
+    args = ap.parse_args()
+
+    load_dotenv()
+    api_key = os.environ.get(args.api_key_env) if args.api_key_env else None
+    if args.api_key_env and not api_key:
+        print(f"{args.api_key_env} is not set", file=sys.stderr)
+        return 2
+
+    rows = [json.loads(line) for line in args.input.read_text(encoding="utf-8").splitlines() if line]
+    if args.limit:
+        rows = rows[: args.limit]
+
+    done: dict[str, dict] = {}
+    if args.skip_existing and args.output.exists():
+        for line in args.output.read_text(encoding="utf-8").splitlines():
+            if line:
+                record = json.loads(line)
+                done[record["id"]] = record
+        rows = [r for r in rows if r["id"] not in done]
+
+    started = time.time()
+    results: list[dict] = []
+    with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
+        futures = {
+            pool.submit(
+                predict_one,
+                row,
+                base_url=args.base_url,
+                model=args.model,
+                api_key=api_key,
+                max_tokens=args.max_tokens,
+                temperature=args.temperature,
+                retries=args.retries,
+            ): row["id"]
+            for row in rows
+        }
+        for i, future in enumerate(as_completed(futures), 1):
+            results.append(future.result())
+            if i % 100 == 0 or i == len(futures):
+                rate = i / max(1e-9, time.time() - started)
+                print(f"  {i}/{len(futures)}  {rate:.1f}/s", file=sys.stderr)
+
+    order = {row["id"]: index for index, row in enumerate(rows)}
+    results.sort(key=lambda r: order.get(r["id"], 0))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("w", encoding="utf-8") as out:
+        for record in [*done.values(), *results]:
+            out.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    failed = sum(1 for r in results if r.get("raw") is None)
+    print(f"wrote {args.output} ({len(results)} rows, {failed} failed)", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""予測結果を採点し、Unsaid Bench の指標を JSON で保存する。
+
+    uv run python scripts/evaluate.py \
+        --gold data/test.full.jsonl \
+        --predictions results/pred-finetuned.jsonl \
+        --out results/finetuned.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from unsaid_training.evaluation.metrics import compute_metrics
+from unsaid_training.schema import ModelInput, ModelOutput
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--gold", type=Path, required=True)
+    ap.add_argument("--predictions", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--model", default=None, help="記録用のモデル名")
+    args = ap.parse_args()
+
+    gold_rows = [json.loads(x) for x in args.gold.read_text(encoding="utf-8").splitlines() if x]
+    pred_rows = {
+        json.loads(x)["id"]: json.loads(x) for x in args.predictions.read_text(encoding="utf-8").splitlines() if x
+    }
+
+    golds: list[ModelOutput] = []
+    inputs: list[ModelInput] = []
+    preds: list[ModelOutput | None] = []
+    valid: list[bool] = []
+    latencies: list[float] = []
+    errors: list[str] = []
+
+    for row in gold_rows:
+        gold = ModelOutput.model_validate(row["output"])
+        inp = ModelInput.model_validate(row["input"])
+        pred_row = pred_rows.get(row["id"])
+
+        pred: ModelOutput | None = None
+        ok = False
+        if pred_row and pred_row.get("json"):
+            try:
+                pred = ModelOutput.model_validate_json(pred_row["json"])
+                ok = True
+            except Exception as exc:
+                errors.append(f"{row['id']}: {exc}")
+        elif pred_row and pred_row.get("error"):
+            errors.append(f"{row['id']}: {pred_row['error']}")
+
+        golds.append(gold)
+        inputs.append(inp)
+        preds.append(pred)
+        valid.append(ok)
+        if pred_row and "latency_ms" in pred_row:
+            latencies.append(float(pred_row["latency_ms"]))
+
+    metrics = compute_metrics(
+        golds,
+        preds,
+        inputs,
+        raw_valid=valid,
+        latencies_ms=latencies or None,
+    )
+    metrics["model"] = args.model
+    metrics["predictions_file"] = str(args.predictions)
+    metrics["parse_errors"] = {"count": len(errors), "sample": errors[:10]}
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    print(json.dumps({k: v for k, v in metrics.items() if not isinstance(v, dict)}, indent=2))
+    print(f"saved: {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
