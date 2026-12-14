@@ -101,7 +101,7 @@ def compute_metrics(
         ev_fn += len(gold_ids - pred_ids)
 
         # 根拠の捏造・欠落。MISSING / AMBIGUOUS は根拠なしもあり得るので対象外。
-        valid_ids = {ref.id for ref in inp.policies}
+        valid_ids = set(inp.policies)
         if pred_ids - valid_ids or p.status in (Status.RESOLVED, Status.CONFLICT) and not pred_ids:
             unsupported += 1
 

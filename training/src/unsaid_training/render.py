@@ -1,8 +1,10 @@
-"""形式規則・シナリオを自然文へ変換するレンダラー。
+"""形式規則を自然文へ変換するレンダラー。
 
 同じ形式規則から複数の文型を選べるようにしてある。1 つの文型だけを
 使うと、モデルが文型を手がかりにラベルを当ててしまい（テンプレート
 過学習）、実データで性能が出なくなるため。
+
+出力はアプリ側 ``inference`` の契約に合わせる。
 """
 
 from __future__ import annotations
@@ -10,24 +12,23 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from .domain import DECISION_PHRASES, DomainSpec, FieldSpec
+from .domain import DECISION_PHRASES, DomainSpec, FieldSpec, get_domain
 from .ground_truth import Verdict
 from .schema import (
     AllOf,
     AnyOf,
     Atom,
     Decision,
-    Label,
+    ModelOutput,
     NotCond,
     Op,
     Policy,
-    PolicyRef,
     Scenario,
     Status,
     Vague,
 )
 
-# 数値属性の単位。シナリオ文（"購入から12日"）で使う。
+# 数値属性の単位。デバッグ表示用。
 INT_UNIT: dict[tuple[str, str], dict[str, str]] = {
     ("ec_return", "days_since_purchase"): {"ja": "日", "en": "days"},
     ("event_registration", "days_before_event"): {"ja": "日", "en": "days"},
@@ -39,7 +40,6 @@ INT_UNIT: dict[tuple[str, str], dict[str, str]] = {
     ("customer_support", "hours_since_ticket"): {"ja": "時間", "en": "hours"},
 }
 
-# bool 属性の値表現。シナリオ文で使う。
 BOOL_VALUE_TEXT: dict[tuple[str, str], dict[str, str]] = {
     ("ec_return", "opened"): {
         "ja:true": "開封済み",
@@ -98,10 +98,14 @@ VAGUE_TERMS: dict[str, dict[str, str]] = {
     "special_circumstances": {"ja": "特別な事情がある", "en": "special circumstances apply"},
     "unavoidable": {"ja": "やむを得ない事情がある", "en": "unavoidable circumstances exist"},
     "reasonable_reason": {"ja": "合理的な理由がある", "en": "a reasonable justification exists"},
-    "flexible": {
-        "ja": "柔軟な対応が必要な事情がある",
-        "en": "circumstances require flexible handling",
-    },
+    "flexible": {"ja": "柔軟な対応が必要な事情がある", "en": "circumstances require flexible handling"},
+}
+
+# アプリ側の category 語彙に合わせる。
+CATEGORY: dict[Status, str] = {
+    Status.MISSING: "coverage",
+    Status.CONFLICT: "priority",
+    Status.AMBIGUOUS: "ambiguity",
 }
 
 
@@ -116,7 +120,7 @@ def _fmt(value: Any) -> str:
 
 
 def value_text(domain: DomainSpec, field: FieldSpec, value: Any, lang: str) -> str:
-    """属性値をシナリオ文中の表現に変換する。"""
+    """属性値を人間向けの表現に変換する（デバッグ・確認用）。"""
     if field.type == "int":
         unit = INT_UNIT.get((domain.key, field.name), {}).get(lang, "")
         return f"{value}{unit}" if lang == "ja" else f"{value} {unit}".strip()
@@ -131,7 +135,11 @@ def atom_phrase(domain: DomainSpec, atom: Atom, lang: str) -> str:
     field = domain.field(atom.field)
     templates = field.phrases[lang]
 
-    key = f"{atom.op.value}:{'true' if atom.value else 'false'}" if field.type == "bool" else atom.op.value
+    key = (
+        f"{atom.op.value}:{'true' if atom.value else 'false'}"
+        if field.type == "bool"
+        else atom.op.value
+    )
 
     template = templates.get(key) or templates.get("eq")
     if template is None:  # pragma: no cover - 設定漏れ時のみ
@@ -143,7 +151,11 @@ def atom_phrase(domain: DomainSpec, atom: Atom, lang: str) -> str:
         rendered = joiner.join(value_text(domain, field, v, lang) for v in atom.value)
         return template.format(value=rendered, value_label=rendered, label=field.label[lang])
 
-    value_label = value_text(domain, field, atom.value, lang) if field.type == "enum" else _fmt(atom.value)
+    value_label = (
+        value_text(domain, field, atom.value, lang)
+        if field.type == "enum"
+        else _fmt(atom.value)
+    )
 
     return template.format(
         value=_fmt(atom.value),
@@ -159,11 +171,9 @@ def condition_phrase(domain: DomainSpec, cond: Any, lang: str) -> str:
         text = vague_text(cond.term, lang)
         return f"「{text}」" if lang == "ja" else text
     if isinstance(cond, AllOf):
-        joiner = CONJ[lang][0]
-        return joiner.join(condition_phrase(domain, c, lang) for c in cond.conditions)
+        return CONJ[lang][0].join(condition_phrase(domain, c, lang) for c in cond.conditions)
     if isinstance(cond, AnyOf):
-        joiner = CONJ[lang][1]
-        return joiner.join(condition_phrase(domain, c, lang) for c in cond.conditions)
+        return CONJ[lang][1].join(condition_phrase(domain, c, lang) for c in cond.conditions)
     if isinstance(cond, NotCond):
         inner = condition_phrase(domain, cond.condition, lang)
         return f"{inner}ではない" if lang == "ja" else f"not ({inner})"
@@ -208,30 +218,13 @@ def policy_text(domain: DomainSpec, policy: Policy, lang: str, rng: random.Rando
 
     # 優先順位は原文に現れる形にする。入力に現れない情報で判断させないため。
     if policy.priority > 100:
-        body += "本規定は他の規定より優先する。" if lang == "ja" else " This rule takes precedence over other rules."
+        body += (
+            "本規定は他の規定より優先する。"
+            if lang == "ja"
+            else " This rule takes precedence over other rules."
+        )
 
     return body
-
-
-def scenario_text(domain: DomainSpec, scenario: Scenario, lang: str) -> str:
-    """シナリオを状況説明の自然文にする。"""
-    parts: list[str] = []
-    for name, value in scenario.values.items():
-        field = domain.field(name)
-        rendered = value_text(domain, field, value, lang)
-        parts.append(f"{field.label[lang]}は{rendered}" if lang == "ja" else f"{field.label[lang]}: {rendered}")
-
-    noun = domain.action(scenario.scope).noun[lang]
-
-    if lang == "ja":
-        body = "、".join(parts) + "である。"
-        for name in scenario.unknown:
-            body += f"{domain.field(name).label[lang]}は不明である。"
-        return body + f"この場合、{noun}はどうなるか。"
-    body = "; ".join(parts) + "."
-    for name in scenario.unknown:
-        body += f" The {domain.field(name).label[lang]} is unknown."
-    return body + f" What should happen with {noun}?"
 
 
 def _labels(domain: DomainSpec, names: tuple[str, ...], lang: str) -> str:
@@ -239,34 +232,39 @@ def _labels(domain: DomainSpec, names: tuple[str, ...], lang: str) -> str:
     return joiner.join(domain.field(n).label[lang] for n in names)
 
 
-def build_label(domain: DomainSpec, verdict: Verdict, scenario: Scenario, lang: str) -> Label:
-    """Verdict から、モデルの期待出力（Label）を組み立てる。
+def build_label(domain: DomainSpec, verdict: Verdict, scenario: Scenario, lang: str) -> ModelOutput:
+    """Verdict から、モデルの期待出力を組み立てる。
 
     ``domain`` は規則側のドメイン（属性名の表示に使う）。シナリオが別業務
     （OUT_OF_SCOPE）の場合は、アクション名だけシナリオ側のドメインで解決する。
     """
-    from .domain import get_domain
-
     scenario_domain = get_domain(scenario.domain)
     noun = scenario_domain.action(scenario.scope).noun[lang]
     status = verdict.status
+    category = CATEGORY.get(status, "")
 
-    if status is Status.RESOLVED or status is Status.OUT_OF_SCOPE:
-        return Label(status=status, category=verdict.category, related_policies=list(verdict.related))
+    if status in (Status.RESOLVED, Status.OUT_OF_SCOPE):
+        return ModelOutput(
+            status=status,
+            category="",
+            related_policies=list(verdict.related),
+            missing_information="",
+            clarification_question="",
+        )
 
     if status is Status.MISSING and verdict.category == "missing_attribute":
         fields = _labels(domain, verdict.missing_fields, lang)
         if lang == "ja":
-            return Label(
+            return ModelOutput(
                 status=status,
-                category="missing_attribute",
+                category=category,
                 related_policies=list(verdict.related),
                 missing_information=f"{fields}が不明な場合に{noun}をどう判断するか",
                 clarification_question=f"{fields}が分からないケースでは、{noun}をどう判断すべきですか？",
             )
-        return Label(
+        return ModelOutput(
             status=status,
-            category="missing_attribute",
+            category=category,
             related_policies=list(verdict.related),
             missing_information=f"how to decide {noun} when the {fields} is unknown",
             clarification_question=f"When the {fields} is unknown, how should {noun} be decided?",
@@ -274,71 +272,58 @@ def build_label(domain: DomainSpec, verdict: Verdict, scenario: Scenario, lang: 
 
     if status is Status.MISSING:
         if lang == "ja":
-            return Label(
+            return ModelOutput(
                 status=status,
-                category="undefined_case",
+                category=category,
                 related_policies=list(verdict.related),
                 missing_information=f"この状況での{noun}の可否を定めた規則",
                 clarification_question=f"この状況で{noun}を行ってよいかが規定されていません。どう判断すべきですか？",
             )
-        return Label(
+        return ModelOutput(
             status=status,
-            category="undefined_case",
+            category=category,
             related_policies=list(verdict.related),
             missing_information=f"a rule that covers {noun} in this situation",
             clarification_question=f"This situation is not covered by any rule. How should {noun} be decided?",
         )
 
     if status is Status.AMBIGUOUS:
-        terms = "、".join(f"「{vague_text(t, 'ja')}」" for t in verdict.vague_terms)
         if lang == "ja":
-            return Label(
+            terms = "、".join(f"「{vague_text(t, 'ja')}」" for t in verdict.vague_terms)
+            return ModelOutput(
                 status=status,
-                category="vague_criterion",
+                category=category,
                 related_policies=list(verdict.related),
                 missing_information=f"{terms}の判断基準",
                 clarification_question=f"{terms}に該当する条件を具体的に定義できますか？",
             )
         terms_en = ", ".join(f'"{vague_text(t, "en")}"' for t in verdict.vague_terms)
-        return Label(
+        return ModelOutput(
             status=status,
-            category="vague_criterion",
+            category=category,
             related_policies=list(verdict.related),
             missing_information=f"a concrete criterion for {terms_en}",
             clarification_question=f"Can you define exactly when {terms_en} applies?",
         )
 
-    # CONFLICT
-    ids = "、".join(verdict.related)
+    ids = "、".join(verdict.related) if lang == "ja" else ", ".join(verdict.related)
     if lang == "ja":
-        return Label(
+        return ModelOutput(
             status=status,
-            category="conflicting_rules",
+            category=category,
             related_policies=list(verdict.related),
             missing_information=f"{ids}のどちらを優先するか",
             clarification_question=f"{ids}が同じ優先順位で相反しています。どちらを優先しますか？",
         )
-    return Label(
+    return ModelOutput(
         status=status,
-        category="conflicting_rules",
+        category=category,
         related_policies=list(verdict.related),
         missing_information=f"which of {ids} takes precedence",
         clarification_question=f"{ids} conflict at the same priority. Which one takes precedence?",
     )
 
 
-def policy_refs(policies: list[Policy], lang: str, structured: bool = False) -> list[PolicyRef]:
-    refs: list[PolicyRef] = []
-    for p in policies:
-        ref = PolicyRef(id=p.id, text=p.text[lang])
-        if structured:
-            ref.structured = {
-                "action": p.action,
-                "conditions": p.conditions.model_dump(mode="json", exclude_none=True),
-                "decision": p.decision.value,
-                "exceptions": [e.model_dump(mode="json", exclude_none=True) for e in p.exceptions],
-                "priority": p.priority,
-                "scope": p.scope,
-            }
-        refs.append(ref)
-    return refs
+def policy_refs(policies: list[Policy], lang: str) -> dict[str, str]:
+    """モデル入力用の規則辞書。適用範囲と優先順位を原文に含める。"""
+    return {p.id: f"[{p.scope} / P{p.priority}] {p.text[lang]}" for p in policies}

@@ -4,11 +4,11 @@
     uv run python scripts/build_dataset.py --families 300
 
 出力:
-    data/train.jsonl          prompt / completion（Adaption に投入）
-    data/validation.jsonl
-    data/test.jsonl
+    data/train.csv            instruction / response（Adaption に投入）
+    data/validation.csv
+    data/test.csv
     data/*.full.jsonl         評価用の全情報つき
-    data/manifest.json        生成条件と件数
+    data/manifest.json        生成条件・件数・split ごとの sha256
     data/validation_report.json
     data/sample.jsonl         目視確認用
 """
@@ -20,7 +20,6 @@ import json
 import random
 import sys
 import time
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -54,9 +53,10 @@ def main() -> int:
     ap.add_argument("--families", type=int, default=300, help="知識ベース（架空マニュアル）の数")
     ap.add_argument("--scenarios-per-kb", type=int, default=8)
     ap.add_argument("--mutations", type=int, default=3, help="1 知識ベースあたりの変異数")
-    ap.add_argument("--structured", action="store_true", help="入力に構造化条件を含める")
     ap.add_argument("--max-per-class", type=int, default=0, help="train のクラス上限（0 で無効）")
-    ap.add_argument("--out", type=Path, default=Path("data"))
+    ap.add_argument(
+        "--out", type=Path, default=Path(__file__).resolve().parents[1] / "data"
+    )
     args = ap.parse_args()
 
     cfg = BuildConfig(
@@ -64,7 +64,6 @@ def main() -> int:
         families=args.families,
         scenarios_per_kb=args.scenarios_per_kb,
         mutations_per_kb=args.mutations,
-        structured=args.structured,
     )
 
     started = time.time()
@@ -74,34 +73,25 @@ def main() -> int:
 
     samples = _balance(samples, args.max_per_class, cfg.seed)
 
-    counts = write_split_files(samples, args.out)
+    manifest = write_split_files(
+        samples,
+        args.out,
+        meta={
+            "seed": cfg.seed,
+            "families": cfg.families,
+            "scenarios_per_kb": cfg.scenarios_per_kb,
+            "mutations_per_kb": cfg.mutations_per_kb,
+            "langs": list(cfg.langs),
+            "total": len(samples),
+            "build_seconds": round(time.time() - started, 1),
+        },
+    )
     write_jsonl(args.out / "sample.jsonl", (to_full_row(s) for s in samples[:20]))
 
     report = validate(samples)
     write_report(report, args.out / "validation_report.json")
 
-    manifest = {
-        "seed": cfg.seed,
-        "families": cfg.families,
-        "scenarios_per_kb": cfg.scenarios_per_kb,
-        "mutations_per_kb": cfg.mutations_per_kb,
-        "structured_input": cfg.structured,
-        "langs": list(cfg.langs),
-        "counts": counts,
-        "total": len(samples),
-        "status_counts": {
-            split: dict(Counter(s.output.status.value for s in samples if s.split == split))
-            for split in ("train", "validation", "test")
-        },
-        "families_per_split": {
-            split: len({s.family for s in samples if s.split == split}) for split in ("train", "validation", "test")
-        },
-        "build_seconds": round(time.time() - started, 1),
-    }
-    (args.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    print(json.dumps(manifest["counts"], ensure_ascii=False))
-    print(json.dumps(manifest["status_counts"], ensure_ascii=False, indent=2))
+    print(json.dumps(manifest["splits"], ensure_ascii=False, indent=2))
     print(f"report: {args.out / 'validation_report.json'}")
     print(
         "duplicates:",

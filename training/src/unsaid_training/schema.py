@@ -141,55 +141,56 @@ Policy.model_rebuild()
 
 
 class Scenario(BaseModel):
-    """業務上の 1 ケース。"""
+    """業務上の 1 ケース。事実の割り当てだけを持つ。"""
 
     id: str
     domain: str
     scope: str
     values: dict[str, Any] = Field(default_factory=dict)
     unknown: list[str] = Field(default_factory=list)  # 意図的に不明にした属性
-    text: dict[str, str] = Field(default_factory=dict)
     origin: Literal["bva", "equivalence", "pairwise", "semantic", "mutation", "foreign"]
 
 
-class Label(BaseModel):
-    """Ground Truth Engine の出力。モデルの期待出力と同型。"""
-
-    status: Status
-    category: str | None = None
-    related_policies: list[str] = Field(default_factory=list)
-    missing_information: str | None = None
-    clarification_question: str | None = None
-
-
-class PolicyRef(BaseModel):
-    """モデル入力に含める規則の参照。"""
-
-    id: str
-    text: str
-    structured: dict[str, Any] | None = None
-
-
 class ModelInput(BaseModel):
-    """モデルへの入力。docs/model-contract.md と一致させる。"""
+    """モデルへの入力。
+
+    アプリ側 ``inference.request`` が送る JSON と同じ形にする。
+    ``policies`` は ID -> 原文 1 文、``facts`` は属性名 -> 値。
+    """
 
     model_config = ConfigDict(extra="forbid")
 
+    action: str
+    policies: dict[str, str]
     scope: str
-    policies: list[PolicyRef]
-    scenario: str
+    facts: dict[str, Any]
 
 
 class ModelOutput(BaseModel):
-    """モデルからの期待出力。"""
+    """モデルからの期待出力。
+
+    アプリ側 ``inference.validate`` を通る形にする。値はすべて文字列で、
+    該当しない項目は空文字（null は使わない）。
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     status: Status
-    category: str | None = None
+    category: str
     related_policies: list[str]
-    missing_information: str | None = None
-    clarification_question: str | None = None
+    missing_information: str
+    clarification_question: str
+
+    @model_validator(mode="after")
+    def _check_contract(self) -> ModelOutput:
+        if self.status is Status.RESOLVED and not self.related_policies:
+            raise ValueError("RESOLVED requires at least one policy id")
+        if self.status is Status.CONFLICT and len(self.related_policies) < 2:
+            raise ValueError("CONFLICT requires at least two policy ids")
+        gap = self.status in (Status.MISSING, Status.CONFLICT, Status.AMBIGUOUS)
+        if bool(self.clarification_question.strip()) != gap:
+            raise ValueError("clarification_question must be set only for gaps")
+        return self
 
 
 class Sample(BaseModel):

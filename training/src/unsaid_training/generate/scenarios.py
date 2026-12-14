@@ -18,7 +18,6 @@ import random
 from typing import Any
 
 from ..domain import DOMAIN_KEYS, DomainSpec, FieldSpec, get_domain
-from ..render import scenario_text
 from ..schema import Atom, Scenario
 from .policies import KnowledgeBase, atoms, random_value
 
@@ -73,7 +72,7 @@ def _fill(
         if f.name in values or f.name in unknown:
             continue
         values[f.name] = random_value(f, rng)
-    scenario = Scenario(
+    return Scenario(
         id=sid,
         domain=domain.key,
         scope=scope,
@@ -81,9 +80,6 @@ def _fill(
         unknown=list(unknown),
         origin=origin,  # type: ignore[arg-type]
     )
-    for lang in ("ja", "en"):
-        scenario.text[lang] = scenario_text(domain, scenario, lang)
-    return scenario
 
 
 def generate_scenarios(
@@ -194,15 +190,14 @@ def foreign_scenarios(kb: KnowledgeBase, rng: random.Random, count: int = 1) -> 
         actions = [a for a in other.actions if a.key != kb.scope]
         action = rng.choice(actions)
         values = {f.name: random_value(f, rng) for f in other.fields}
-        scenario = Scenario(
-            id=f"{kb.family}-X{i:02d}",
-            domain=other.key,
-            scope=action.key,
-            values=values,
-            unknown=[],
-            origin="foreign",
+        out.append(
+            Scenario(
+                id=f"{kb.family}-X{i:02d}",
+                domain=other.key,
+                scope=action.key,
+                values=values,
+                unknown=[],
+                origin="foreign",
+            )
         )
-        for lang in ("ja", "en"):
-            scenario.text[lang] = scenario_text(other, scenario, lang)
-        out.append(scenario)
     return out

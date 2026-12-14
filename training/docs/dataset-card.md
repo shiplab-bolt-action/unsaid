@@ -13,7 +13,7 @@
 | train / validation / test | 13,586 / 2,328 / 2,502 |
 | 言語 | 日本語 9,208 / 英語 9,208 |
 | 業務ドメイン | EC 返品・返金 / イベント / 社内 IT / 施設予約 / 学校 / 顧客サポート |
-| 形式 | `prompt`（システムプロンプト + 入力 JSON）と `completion`（出力 JSON） |
+| 形式 | `instruction`（入力 JSON）と `response`（出力 JSON）。アプリ側 `inference.py` の契約に準拠 |
 
 ## 生成方法
 

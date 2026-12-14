@@ -3,15 +3,24 @@
 import argparse
 import hashlib
 import json
+import math
+import sys
 from pathlib import Path
 
-from adaption import Adaption
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from adaption import Adaption  # noqa: E402
+from unsaid_training.env import load_dotenv  # noqa: E402
+
+load_dotenv()
 
 MODEL = "Qwen/Qwen3.5-4B"
 parser = argparse.ArgumentParser()
 parser.add_argument("command", choices=["check", "launch", "download"])
 parser.add_argument("--run-id")
 parser.add_argument("--approve-cost", action="store_true")
+parser.add_argument("--max-iterations", type=int, default=1)
+parser.add_argument("--general-ratio", type=float, default=0.4)
 args = parser.parse_args()
 client = Adaption()
 jobs = client.autoscientist
@@ -45,6 +54,13 @@ else:
             ]["sha256"]
         ):
             raise SystemExit("Training file changed since validation")
+        rows = sum(1 for _ in path.open()) - 1
+        general = (
+            math.ceil(args.general_ratio * rows / (1 - args.general_ratio))
+            if args.general_ratio
+            else 0
+        )
+        print("rows", rows, "general", general, "iterations", args.max_iterations)
         ds = client.datasets.upload_file(
             str(path),
             processing_mode="raw",
@@ -55,7 +71,8 @@ else:
             dataset_id=ds.dataset_id,
             model=MODEL,
             training_method="instruction",
-            max_iterations=1,
+            max_iterations=args.max_iterations,
+            augmentation_general_rows=general,
             idempotency_key="unsaid-" + digest[:32],
         )
         print(job.id, job.status)

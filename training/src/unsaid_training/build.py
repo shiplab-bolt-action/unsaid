@@ -29,7 +29,7 @@ from .generate.policies import KnowledgeBase, generate_kb
 from .generate.scenarios import foreign_scenarios, generate_scenarios
 from .ground_truth import Verdict, judge
 from .render import build_label, policy_refs
-from .schema import Label, ModelInput, ModelOutput, Sample, Scenario
+from .schema import ModelInput, ModelOutput, Sample, Scenario
 
 LANGS = ("ja", "en")
 
@@ -41,7 +41,6 @@ class BuildConfig:
     scenarios_per_kb: int = 8
     mutations_per_kb: int = 3
     langs: tuple[str, ...] = LANGS
-    structured: bool = False  # 入力に構造化条件を含めるか（契約の決定待ち）
     train_ratio: float = 0.70
     validation_ratio: float = 0.15
     foreign_per_kb: int = 1
@@ -135,22 +134,17 @@ def _make_sample(
     kb: KnowledgeBase,
     scenario: Scenario,
     verdict: Verdict,
-    label: Label,
+    label: ModelOutput,
     lang: str,
 ) -> Sample:
     sample_id = f"{kb.family}-{kind}-{scenario.id}-{lang}"
     model_input = ModelInput(
-        scope=get_domain(kb.domain).action(kb.scope).noun[lang],
-        policies=policy_refs(kb.policies, lang, structured=cfg.structured),
-        scenario=scenario.text[lang],
+        action=get_domain(scenario.domain).action(scenario.scope).noun[lang],
+        policies=policy_refs(kb.policies, lang),
+        scope=scenario.scope,
+        facts=dict(scenario.values),
     )
-    model_output = ModelOutput(
-        status=label.status,
-        category=label.category,
-        related_policies=label.related_policies,
-        missing_information=label.missing_information,
-        clarification_question=label.clarification_question,
-    )
+    model_output: ModelOutput = label
     return Sample(
         id=sample_id,
         family=kb.family,

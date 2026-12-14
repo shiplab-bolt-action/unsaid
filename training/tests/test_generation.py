@@ -63,12 +63,12 @@ def test_render_keeps_semantics():
 def test_prompt_and_completion_are_valid_json_contract():
     samples = build_samples(_small_config())
     for sample in samples[:50]:
-        prompt = build_prompt(sample.input, sample.lang)
+        prompt = build_prompt(sample.input)
         completion = build_completion(sample.output)
-        assert '"policies"' in prompt and '"scenario"' in prompt
+        assert '"policies"' in prompt and '"facts"' in prompt and '"action"' in prompt
         ModelOutput.model_validate_json(completion)
         row = to_training_row(sample)
-        assert set(row) == {"prompt", "completion"}
+        assert set(row) == {"instruction", "response"}
 
 
 def test_mutations_change_labels():

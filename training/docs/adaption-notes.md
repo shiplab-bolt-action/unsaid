@@ -20,14 +20,14 @@
 
 ## 今回の使い方（重要）
 
-- **Adaptive Data を経由しない。** `processing_mode="raw"` で prompt / completion を直接投入する。
+- **Adaptive Data を経由しない。** `processing_mode="raw"` で instruction / response を直接投入する。
   Adaptive Data は completion を書き換えるため、プログラムで計算した正解ラベルが壊れる。
-- `column_mapping={"prompt": "prompt", "completion": "completion"}` を指定する。
+- `column_mapping={"prompt": "instruction", "completion": "response"}` を指定する。
 
 ```python
 dataset = client.datasets.upload_file(
     "train.jsonl", processing_mode="raw",
-    column_mapping={"prompt": "prompt", "completion": "completion"},
+    column_mapping={"prompt": "instruction", "completion": "response"},
 )
 # 取り込みは非同期。datasets.get_status() で row_count が出るまで待つ
 ```

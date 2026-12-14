@@ -3,18 +3,26 @@
 from __future__ import annotations
 
 from unsaid_training.evaluation.metrics import compute_metrics
-from unsaid_training.schema import ModelInput, ModelOutput, PolicyRef, Status
+from unsaid_training.schema import ModelInput, ModelOutput, Status
 
 
 def _out(status: Status, related: list[str] | None = None) -> ModelOutput:
-    return ModelOutput(status=status, related_policies=related or [])
+    gap = status in (Status.MISSING, Status.CONFLICT, Status.AMBIGUOUS)
+    return ModelOutput(
+        status=status,
+        category="coverage" if gap else "",
+        related_policies=related or [],
+        missing_information="x" if gap else "",
+        clarification_question="q" if gap else "",
+    )
 
 
 def _input(ids: list[str]) -> ModelInput:
     return ModelInput(
+        action="return",
+        policies={i: "t" for i in ids},
         scope="return",
-        policies=[PolicyRef(id=i, text="t") for i in ids],
-        scenario="s",
+        facts={},
     )
 
 
@@ -51,7 +59,15 @@ def test_missing_without_evidence_is_not_unsupported():
 
 def test_resolved_without_evidence_is_unsupported():
     golds = [_out(Status.RESOLVED, ["R1"])]
-    preds = [_out(Status.RESOLVED, [])]
+    preds = [
+        ModelOutput.model_construct(
+            status=Status.RESOLVED,
+            category="",
+            related_policies=[],
+            missing_information="",
+            clarification_question="",
+        )
+    ]
     inputs = [_input(["R1"])]
     m = compute_metrics(golds, preds, inputs)
     assert m["unsupported_decision_rate"] == 1.0

@@ -92,7 +92,7 @@ EC_RETURN = DomainSpec(
                 "ja": {
                     "lte": "購入から{value}日以内",
                     "lt": "購入から{value}日未満",
-                    "gt": "購入から{value}日を超え",
+                    "gt": "購入から{value}日を超える",
                     "gte": "購入から{value}日以上経過",
                 },
                 "en": {
@@ -182,7 +182,7 @@ EC_RETURN = DomainSpec(
                 "en": {"regular": "regular", "premium": "premium"},
             },
             phrases={
-                "ja": {"eq": "{value_label}の場合", "ne": "{value_label}以外の場合"},
+                "ja": {"eq": "{value_label}である", "ne": "{value_label}ではない"},
                 "en": {"eq": "for a {value_label} member", "ne": "for a non-{value_label} member"},
             },
         ),
@@ -487,7 +487,7 @@ SCHOOL_ATTENDANCE = DomainSpec(
             phrases={
                 "ja": {
                     "lte": "連続欠席が{value}日以内",
-                    "gt": "連続欠席が{value}日を超え",
+                    "gt": "連続欠席が{value}日を超える",
                     "gte": "連続欠席が{value}日以上",
                 },
                 "en": {
@@ -570,7 +570,7 @@ CUSTOMER_SUPPORT = DomainSpec(
                 "ja": {
                     "gte": "受付から{value}時間以上経過",
                     "lte": "受付から{value}時間以内",
-                    "gt": "受付から{value}時間を超え",
+                    "gt": "受付から{value}時間を超える",
                 },
                 "en": {
                     "gte": "at least {value} hours since the ticket was opened",

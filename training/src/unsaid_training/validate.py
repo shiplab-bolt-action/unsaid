@@ -22,7 +22,6 @@ from typing import Any
 
 from .domain import get_domain
 from .prompts import build_completion, build_prompt
-from .render import value_text
 from .schema import Sample, Status
 
 _WS = re.compile(r"\s+")
@@ -103,7 +102,7 @@ def _walk_atoms(cond: dict[str, Any]) -> Iterable[dict[str, Any]]:
 def fidelity_issues(sample: Sample) -> list[str]:
     """自然文化でしきい値・属性値が失われていないかを確認する。"""
     issues: list[str] = []
-    texts = {p.id: p.text for p in sample.input.policies}
+    texts = sample.input.policies
 
     for policy in sample.meta["policies"]:
         body = texts.get(policy["id"], "")
@@ -114,12 +113,11 @@ def fidelity_issues(sample: Sample) -> list[str]:
 
     scenario = sample.meta["scenario"]
     scenario_domain = get_domain(scenario["domain"])
-    for name, value in scenario["values"].items():
-        if name in scenario.get("unknown", []):
-            continue
-        rendered = value_text(scenario_domain, scenario_domain.field(name), value, sample.lang)
-        if rendered not in sample.input.scenario:
-            issues.append(f"scenario {name}: value {rendered!r} missing from text")
+    for name in sample.input.facts:
+        try:
+            scenario_domain.field(name)
+        except KeyError:
+            issues.append(f"fact {name}: unknown field for domain {scenario_domain.key}")
 
     return issues
 
@@ -140,7 +138,7 @@ def validate(samples: list[Sample], *, near_dup_limit: int = 50) -> dict[str, An
     seen: dict[str, str] = {}
     exact: list[tuple[str, str]] = []
     for s in samples:
-        key = build_prompt(s.input, s.lang) + "\x00" + build_completion(s.output)
+        key = build_prompt(s.input) + "\x00" + build_completion(s.output)
         digest = hashlib.sha256(key.encode()).hexdigest()
         if digest in seen:
             exact.append((seen[digest], s.id))
@@ -149,7 +147,7 @@ def validate(samples: list[Sample], *, near_dup_limit: int = 50) -> dict[str, An
 
     # 近似重複（入力が同じなら、期待出力も同じになるはず）
     near = find_near_duplicates(
-        [(s.id, json.dumps(s.input.model_dump(exclude_none=True), ensure_ascii=False)) for s in samples]
+        [(s.id, json.dumps(s.input.model_dump(mode="json"), ensure_ascii=False)) for s in samples]
     )
 
     # リーク: 同一テンプレート系統が複数 split に現れていないか

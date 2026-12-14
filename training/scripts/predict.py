@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from unsaid_training.env import load_dotenv  # noqa: E402
+from unsaid_training.prompts import APP_SYSTEM_OPTIMIZED  # noqa: E402
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
@@ -49,11 +50,15 @@ def chat(
     api_key: str | None,
     max_tokens: int,
     temperature: float,
+    system: str = "",
 ) -> tuple[str, float]:
+    messages = [{"role": "user", "content": prompt}]
+    if system:
+        messages.insert(0, {"role": "system", "content": system})
     body = json.dumps(
         {
             "model": model,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
@@ -82,11 +87,14 @@ def predict_one(
     max_tokens: int,
     temperature: float,
     retries: int,
+    system: str = "",
 ) -> dict:
     last_error = ""
     for attempt in range(retries + 1):
         try:
-            raw, latency = chat(base_url, model, row["prompt"], api_key, max_tokens, temperature)
+            raw, latency = chat(
+                base_url, model, row["prompt"], api_key, max_tokens, temperature, system
+            )
             return {
                 "id": row["id"],
                 "raw": raw,
@@ -122,6 +130,11 @@ def main() -> int:
     ap.add_argument("--concurrency", type=int, default=4)
     ap.add_argument("--retries", type=int, default=2)
     ap.add_argument("--skip-existing", action="store_true")
+    ap.add_argument(
+        "--system",
+        default=APP_SYSTEM_OPTIMIZED,
+        help='システムプロンプト。空文字で無効。既定はアプリ側 inference と同じ',
+    )
     args = ap.parse_args()
 
     load_dotenv()
@@ -155,6 +168,7 @@ def main() -> int:
                 max_tokens=args.max_tokens,
                 temperature=args.temperature,
                 retries=args.retries,
+                system=args.system,
             ): row["id"]
             for row in rows
         }
