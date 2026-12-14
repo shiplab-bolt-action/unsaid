@@ -8,22 +8,19 @@
 
 ## 実行手順
 
-1. ルートで python3 dataset.py 2026 を実行。training/data/manifest.json と CSV を確認します。訓練には架空規則だけを使い、テスト CSV と実文書をアップロードしません。
-2. 別の仮想環境に SDK を入れ、ADAPTION_API_KEY をシェルのシークレット管理から渡します。.env.example は変数の一覧です。アプリは .env を自動読込しません。
+1. ルートで uv run --locked python dataset.py 2026 を実行。training/data/manifest.json と CSV を確認します。訓練には架空規則だけを使い、テスト CSV と実文書をアップロードしません。
+2. uv の training グループで SDK を使用します。ADAPTION_API_KEY をシェルのシークレット管理から渡します。.env.example は変数の一覧です。アプリは .env を自動読込しません。
 
 ```sh
-python3 -m venv .venv-training
-. .venv-training/bin/activate
-python -m pip install -r training/requirements.txt
-python training/train.py check
+uv run --locked --group training python training/train.py check
 ```
 
 3. [注文画面の手順](https://docs.adaptionlabs.ai/runbooks/autoscientist-app-walkthrough/) に沿って、学習、ドメイン拡張、多様性拡張の必要クレジットと残高を照合します。API の create に見積もりモードはなく、正確な消費量は未確認です。予算が確定しない場合は開始しないでください。画面で注文を確定した場合は SDK で重複起動しません。
 4. SDK で発注する場合のみ次を実行します。launch は実際にアップロードして最大 1 イテレーションの有料ジョブを開始します。コスト上限を強制する機能はありません。返された run ID を控えてください。
 
 ```sh
-python training/train.py launch --approve-cost
-python training/train.py download --run-id "$RUN_ID"
+uv run --locked --group training python training/train.py launch --approve-cost
+uv run --locked --group training python training/train.py download --run-id "$RUN_ID"
 ```
 
 5. download は状態と best_win_rate を表示し、成功してダウンロード可能なら [最良のチェックポイント](https://docs.adaptionlabs.ai/autoscientist/download-the-model/) を training/Unsaid.tgz に保存します。[学習勝率](https://docs.adaptionlabs.ai/autoscientist/interpreting-results/) は投入データ由来の比較で適応モデルが勝った比率です。[公開ランキング](https://adaptionlabs.ai/auto-scientist-leaderboard) は領域別の提出結果で、ハッカソンの独立賞の提出処理や同点処理までは確認していません。
@@ -41,7 +38,7 @@ vllm serve Qwen/Qwen3.5-4B --host 127.0.0.1 --enable-lora --max-lora-rank 64 --l
 export MODEL_URL=http://127.0.0.1:8000/v1/chat/completions
 export MODEL_KIND=adaption
 export MODEL_ID=Unsaid
-python3 app.py
+uv run --locked python app.py
 ```
 
 Documents のモデル下書きは未解釈行を送信します。ケース詳細の Analyze は当該文書の全規則の原文、ID、業務、範囲と入力を送信します。Generate edge case は同じ情報でケースを生成し、検証後に追加の判定を依頼します。既定の実行は外部通信を伴いません。学習対象は欠落検出なので、同じモデルでの抽出とケース生成は精度未検証です。モデルの質問と根拠を確認し、提案を人間が編集して承認します。
@@ -53,11 +50,11 @@ dataset.py と procedures.py は 2026 を基に分割別の乱数列を作り、
 曖昧さは人手確認用に分離し、自動正解には含めません。独立評価は合成の数値条件中心で、実業務への汎化や代替手続き全般の性能は測れません。検証用データを調整に使い、テスト用データは固定してください。
 
 ```sh
-python3 bench.py --control
-MODEL_KIND=base MODEL_ID=Qwen/Qwen3.5-4B python3 bench.py --plain
-MODEL_KIND=base MODEL_ID=Qwen/Qwen3.5-4B python3 bench.py
-MODEL_KIND=adaption MODEL_ID=Unsaid python3 bench.py
-MODEL_KIND=general MODEL_ID="$GENERAL_MODEL" MODEL_URL="$GENERAL_URL" python3 bench.py
+uv run --locked python bench.py --control
+MODEL_KIND=base MODEL_ID=Qwen/Qwen3.5-4B uv run --locked python bench.py --plain
+MODEL_KIND=base MODEL_ID=Qwen/Qwen3.5-4B uv run --locked python bench.py
+MODEL_KIND=adaption MODEL_ID=Unsaid uv run --locked python bench.py
+MODEL_KIND=general MODEL_ID="$GENERAL_MODEL" MODEL_URL="$GENERAL_URL" uv run --locked python bench.py
 ```
 
 control は標準ライブラリの多項ナイーブベイズで、単語・文字と隣接ペアからラベルと根拠 ID の組を分類します。質問は定型文です。benchmarks/control.json に保存します。その他は実行ごとに 500 リクエストを送るので利用料金に注意してください。benchmarks/results に入力ハッシュ、モデル情報、個別出力、測定値を保存します。最初の 5 件が連続無効なら打ち切ります。

@@ -8,20 +8,20 @@ A testing framework for human knowledge, built for the AI agent era.
 
 ## 起動
 
-Python 3.12、リポジトリ直下で実行。アプリ本体は標準ライブラリだけで動作します。
+uv と Python 3.12 を使用し、リポジトリ直下で実行。アプリ本体は標準ライブラリだけで動作します。
 
 ```sh
-python3 dataset.py 2026
-python3 app.py
+uv run --locked --no-dev python dataset.py 2026
+uv run --locked --no-dev python app.py
 ```
 
 http://127.0.0.1:8765 を開きます。文書ごとに独立したスイートを持ち、SQLite に版と実行結果を保存します。デモを分けるには新しいパスを指定して起動します。
 
 ```sh
-UNSAID_DB=demo.sqlite PORT=8766 python3 app.py
+UNSAID_DB=demo.sqlite PORT=8766 uv run --locked --no-dev python app.py
 ```
 
-ローカル単独利用向けです。認証や暗号化はありません。DB を保護し、インターネットに直接公開しないでください。配布は下記の make build で作成する dist/unsaid.zip を展開し、展開先で python3 app.py を実行します。ZIP は UI と実行エンジンのみを含み、データ生成・学習・評価はリポジトリから実行します。
+ローカル単独利用向けです。認証や暗号化はありません。DB を保護し、インターネットに直接公開しないでください。配布は下記の make build で作成する dist/unsaid.zip を展開し、展開先で uv run --locked --no-dev python app.py を実行します。ZIP は UI と実行エンジンのみを含み、データ生成・学習・評価はリポジトリから実行します。
 
 ## 3 分デモ
 
@@ -61,12 +61,10 @@ Allow returns if days is at most 30
 Python 3.12、Node 24、Google Chrome、make を使用します。
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-dev.txt
+uv sync --locked
 make check test e2e build
-python dataset.py 2026
-python bench.py --control
+uv run --locked python dataset.py 2026
+uv run --locked python bench.py --control
 ```
 
 Chrome E2E は一時 DB と動的ポートを利用します。本番文書や課金 API を使用しません。ベンチマーク再測定後はブラウザを再読み込みしてください。
