@@ -1,0 +1,52 @@
+{
+  "provider": {
+    "kind": "Local control",
+    "model": "Multinomial NB"
+  },
+  "train_sha256": "ed0a9a4d207c50aa0fb91b6ba4f140beb4da8edcc9627340d165b55c92655e75",
+  "optimized": null,
+  "sha256": "4da5c6d571af83b6cf2257f41d1acac697c40b72814bbd61eb6463d2a38cb43e",
+  "metrics": {
+    "n": 500,
+    "accuracy": 0.338,
+    "macro_f1": 0.2658405683397746,
+    "classes": {
+      "RESOLVED": {
+        "precision": 0.4577114427860697,
+        "recall": 0.42790697674418604,
+        "f1": 0.4423076923076923,
+        "support": 215
+      },
+      "MISSING": {
+        "precision": 0.66,
+        "recall": 0.34196891191709844,
+        "f1": 0.45051194539249145,
+        "support": 193
+      },
+      "CONFLICT": {
+        "precision": 0.10185185185185185,
+        "recall": 0.5238095238095238,
+        "f1": 0.17054263565891473,
+        "support": 21
+      },
+      "AMBIGUOUS": {
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "support": 0
+      },
+      "OUT_OF_SCOPE": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 71
+      }
+    },
+    "gap_recall": 0.45794392523364486,
+    "false_positive_rate": 0.38461538461538464,
+    "unsupported_decision_rate": 0.5422885572139303,
+    "validity": 1.0,
+    "evidence_accuracy": 0.34,
+    "latency_ms": 0.07519387389038457
+  }
+}

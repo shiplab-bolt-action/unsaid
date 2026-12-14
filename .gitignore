@@ -1,0 +1,15 @@
+.env
+*.sqlite*
+__pycache__/
+.venv/
+.ruff_cache/
+.mypy_cache/
+training/data/
+benchmarks/results/*.json
+training/*.tgz
+dist/
+.env.*
+!.env.example
+
+.venv-training/
+training/checkpoint/
