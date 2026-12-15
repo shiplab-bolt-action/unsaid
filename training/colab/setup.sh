@@ -5,7 +5,10 @@ set -eux
 
 cd /content
 
-cat unsaid-colab.zip.aa unsaid-colab.zip.ab > unsaid-colab.zip
+parts=(unsaid-colab.zip.*)
+if [ ${#parts[@]} -gt 0 ]; then
+  cat "${parts[@]}" > unsaid-colab.zip
+fi
 rm -rf unsaid
 mkdir -p unsaid
 unzip -oq unsaid-colab.zip -d unsaid
@@ -15,6 +18,6 @@ pip install -q "vllm>=0.35" peft 2>&1 | tail -3
 python -c 'import vllm; print("vllm", vllm.__version__)'
 
 # LoRA をマージした通常モデルを作る（--enable-lora は T4 で初期化に失敗した）
-python merge_lora.py
+python /content/unsaid/merge_lora.py
 ls -l /content/merged
 echo SETUP_DONE

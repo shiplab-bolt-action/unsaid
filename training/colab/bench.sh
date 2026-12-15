@@ -2,9 +2,9 @@
 # Colab 上での評価ドライバ。フェーズを分けて呼ぶ。
 #   bash bench.sh wait                     # サーバの起動待ち
 #   bash bench.sh serve <model> <logname>  # vLLM を起動（既存は kill）
-#   bash bench.sh predict <tag> <model> [concurrency]
+#   bash bench.sh predict <tag> <model> [input] [concurrency]
 #   bash bench.sh status <tag>
-#   bash bench.sh eval <tag> <model>
+#   bash bench.sh eval <tag> <model> [input]
 set -u
 
 ROOT=/content/unsaid
@@ -70,8 +70,9 @@ case "${1:-}" in
   eval)
     tag="$2"
     model="$3"
+    input="${4:-data/test.sub600.jsonl}"
     python scripts/evaluate.py \
-      --gold data/test.full.jsonl \
+      --gold "$input" \
       --predictions "results/pred-$tag.jsonl" \
       --out "results/$tag.json" \
       --model "$model" 2>&1 | tail -40

@@ -71,7 +71,7 @@ The browser test uses a temporary database and a dynamic port. It does not call 
 
 ## Training with Adaption
 
-The proposed base is [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), a multilingual model with SFT and LoRA support. Japanese accuracy, inference speed and cost remain unverified. Check the [model catalog](https://docs.adaptionlabs.ai/autoscientist/supported-models/) and your account before training.
+The proposed base is [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), a multilingual model with SFT and LoRA support. Measured Unsaid Bench results on a 600-row stratified test subset are in [training/results/README.md](training/results/README.md); production cost remains unverified. Check the [model catalog](https://docs.adaptionlabs.ai/autoscientist/supported-models/) and your account before training.
 
 [AutoScientist](https://docs.adaptionlabs.ai/autoscientist/running-autoscientist/) generally requires 1,000 effective instruction rows, 10,000 for certain large models or 12,000 preference pairs for alignment. Effective rows include augmentation. This workflow uses [raw CSV](https://docs.adaptionlabs.ai/autoscientist/run-on-non-adapted-data/) without requesting augmentation. It maps instruction to prompt and response to completion.
 
@@ -91,13 +91,15 @@ uv run --locked --group training python training/train.py download --run-id "$RU
 ```
 
 5. Download reports status and best_win_rate, saving the [best available checkpoint](https://docs.adaptionlabs.ai/autoscientist/download-the-model/) to `training/Unsaid.tgz`. The [training win rate](https://docs.adaptionlabs.ai/autoscientist/interpreting-results/) measures pairwise wins on dataset-derived evaluations. The [community leaderboard](https://adaptionlabs.ai/auto-scientist-leaderboard) ranks submitted runs by domain. Hackathon submission and tie-breaking details are unverified.
-6. Direct serving of arbitrary training run IDs through [Adaption inference](https://docs.adaptionlabs.ai/inference-stacks/models/) is unverified. For a LoRA archive, check the base model, rank and adapter path. The following [vLLM example](https://docs.vllm.ai/en/stable/features/lora/) requires a compatible GPU environment and has not been tested with a trained Unsaid checkpoint.
+6. Direct serving of arbitrary training run IDs through [Adaption inference](https://docs.adaptionlabs.ai/inference-stacks/models/) is unverified. For a LoRA archive, check the base model, rank and adapter path. The following [vLLM example](https://docs.vllm.ai/en/stable/features/lora/) requires a compatible GPU environment.
 
 ```sh
 mkdir -p training/checkpoint
 tar xf training/Unsaid.tgz -C training/checkpoint
 vllm serve Qwen/Qwen3.5-4B --host 127.0.0.1 --enable-lora --max-lora-rank 64 --lora-modules Unsaid=training/checkpoint
 ```
+
+On a Colab T4, `--enable-lora` failed during engine initialization. The tested path merges the adapter into the base first (`training/colab/merge_lora.py`), serves the merged weights with `--enforce-eager`, and disables Qwen3.5 thinking (`chat_template_kwargs: {"enable_thinking": false}`); see [training/colab/unsaid_bench.ipynb](training/colab/unsaid_bench.ipynb) and [training/README.md](training/README.md).
 
 7. In another shell, set the full chat completions URL. For remote inference use a trusted HTTPS host and supply MODEL_KEY if required. Verify the served model before assigning MODEL_KIND.
 

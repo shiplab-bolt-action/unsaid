@@ -22,11 +22,12 @@ training/
 │   ├── predict.py         # OpenAI 互換エンドポイントで推論
 │   ├── evaluate.py        # 指標の計算と保存
 │   ├── check_adaption.py  # キーとモデル一覧の確認（課金なし）
+│   ├── make_eval_subset.py # 評価用の層化サブセット 600 行
 │   └── make_colab_bundle.py
 ├── train.py               # Adaption AutoScientist での学習（check / launch / download）
 ├── data/                  # 生成物（git 管理外）
 ├── results/               # 実測した評価結果
-├── colab/                 # 配信・評価ノートブック
+├── colab/                 # 配信・評価（ノートブック + setup/bench/merge スクリプト）
 └── docs/                  # 入出力仕様・データセットカード・Adaption メモ
 ```
 
@@ -102,7 +103,8 @@ uv run --group training python training/train.py download --run-id <id>
 uv run python training/scripts/predict.py \
     --input training/data/test.full.jsonl \
     --output training/results/pred-base.jsonl \
-    --base-url http://localhost:8000/v1 --model Qwen/Qwen3.5-4B
+    --base-url http://localhost:8000/v1 --model Qwen/Qwen3.5-4B \
+    --extra-body '{"chat_template_kwargs": {"enable_thinking": false}}'
 
 uv run python training/scripts/evaluate.py \
     --gold training/data/test.full.jsonl \
@@ -110,6 +112,10 @@ uv run python training/scripts/evaluate.py \
     --out training/results/baseline.json \
     --model "Qwen3.5-4B (base)"
 ```
+
+> Qwen3.5-4B は既定で thinking が有効で、600 件中 600 件が JSON を出す前に `max_tokens` に
+> 達しました。`--extra-body` で thinking を切るのが必須です。T4 実測の比較は
+> [results/README.md](results/README.md)。
 
 指標: Accuracy / Macro-F1 / Precision / Recall / Gap Detection Recall / False Positive Rate /
 Evidence Accuracy / Unsupported Decision Rate / Structured Output Validity / Latency。
@@ -123,11 +129,14 @@ Evidence Accuracy / Unsupported Decision Rate / Structured Output Validity / Lat
 ### Google Colab（推奨）
 
 1. `uv run python training/scripts/make_colab_bundle.py` → `training/colab/unsaid-colab.zip`
-2. それを Google Drive の `MyDrive/unsaid/` に置く
+2. 50MB 以下の分割ファイルにして Colab のセッション ストレージへアップロード
+   （Drive の OAuth ポップアップは Chrome にブロックされるため、Drive マウントは使わない）
 3. [colab/unsaid_bench.ipynb](colab/unsaid_bench.ipynb) を GPU (T4) で上から実行
 
-ベースモデルと LoRA を同じ vLLM で同時配信し、同一テストセットで採点します。
-cloudflared の一時 URL も発行できます。
+T4 では `--enable-lora` が通らないので、LoRA を `colab/merge_lora.py` でベースに畳み込んでから
+`--enforce-eager` 付きで vLLM 配信し、層化サブセット 600 行でベースと学習後を同じ条件で採点します。
+cloudflared の一時 URL も発行できます。手順と罠は [colab/unsaid_bench.ipynb](colab/unsaid_bench.ipynb) と
+`colab/setup.sh` / `colab/bench.sh` にまとめてあります。
 
 ### ローカル（llama.cpp）
 
@@ -143,9 +152,10 @@ llama-server -m base-q4.gguf --lora adapter.gguf --port 8000
 - [x] データセット検証（重複・リーク・分布・自然文の忠実性）
 - [x] Unsaid Bench の指標と評価スクリプト
 - [x] Adaption 学習スクリプト
-- [ ] Adaption での実学習と `best_win_rate` の記録
-- [ ] ベースモデル / 学習後モデルの実測比較
-- [ ] 推論サーバの配信とアプリへの接続確認
+- [x] Adaption での実学習と `best_win_rate` の記録（`adaption/run.json`）
+- [x] ベースモデル / 学習後モデルの実測比較（600 行、[results/README.md](results/README.md)）
+- [x] 推論サーバの配信（Colab / vLLM、`colab/unsaid_bench.ipynb`）
+- [ ] アプリ（`inference.py`）から配信サーバへの接続確認
 
 ## ライセンス
 

@@ -88,6 +88,8 @@ print(run.best_win_rate, run.iterations_completed)
 - ベストイテレーションのチェックポイントであり、最終イテレーションとは限らない。
 - **学習済みモデルをホストしてくれる API はドキュメント上見当たらない。** 配信は自前
   （vLLM で `--enable-lora`、または llama.cpp などでアダプタをマージ）になる。
+  Colab T4 の実測では `--enable-lora` は初期化に失敗したので、`colab/merge_lora.py` で
+  ベースにマージして `--enforce-eager` 付きで配信した。詳細は `results/README.md`。
 - Inference Stacks / Responses API のモデル一覧にファインチューニング済みモデルは載っていない。
 
 ## 評価と賞
