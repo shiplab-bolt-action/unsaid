@@ -116,8 +116,8 @@ def predict_one(
                 attempt += 1
                 continue
             break
-        except (urllib.error.URLError, KeyError, json.JSONDecodeError) as exc:
-            last_error = str(exc)
+        except Exception as exc:  # noqa: BLE001 - 接続断・タイムアウト・パース失敗をまとめて再試行
+            last_error = f"{type(exc).__name__}: {exc}"
             if attempt < retries:
                 time.sleep(2 * (attempt + 1))
                 attempt += 1
@@ -170,8 +170,18 @@ def main() -> int:
         rows = [r for r in rows if r["id"] not in done]
         print(f"resume: {len(done)} done, {len(rows)} to run", file=sys.stderr)
 
+    order = {rid: index for index, rid in enumerate(all_ids)}
+    merged: dict[str, dict] = dict(done)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+
+    def flush() -> None:
+        tmp = args.output.with_suffix(args.output.suffix + ".tmp")
+        with tmp.open("w", encoding="utf-8") as out:
+            for rid in sorted(merged, key=lambda x: order.get(x, 0)):
+                out.write(json.dumps(merged[rid], ensure_ascii=False) + "\n")
+        tmp.replace(args.output)
+
     started = time.time()
-    results: list[dict] = []
     with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
         futures = {
             pool.submit(
@@ -188,17 +198,15 @@ def main() -> int:
             for row in rows
         }
         for i, future in enumerate(as_completed(futures), 1):
-            results.append(future.result())
+            record = future.result()
+            merged[record["id"]] = record
             if i % 100 == 0 or i == len(futures):
+                flush()
                 rate = i / max(1e-9, time.time() - started)
                 print(f"  {i}/{len(futures)}  {rate:.1f}/s", file=sys.stderr)
 
-    merged = {**done, **{r["id"]: r for r in results}}
-    order = {rid: index for index, rid in enumerate(all_ids)}
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as out:
-        for rid in sorted(merged, key=lambda x: order.get(x, 0)):
-            out.write(json.dumps(merged[rid], ensure_ascii=False) + "\n")
+    flush()
+    results = [merged[rid] for rid in merged if rid not in done]
 
     failed = sum(1 for r in results if r.get("raw") is None)
     print(f"wrote {args.output} ({len(results)} rows, {failed} failed)", file=sys.stderr)
