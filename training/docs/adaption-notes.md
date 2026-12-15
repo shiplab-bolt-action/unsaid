@@ -82,7 +82,8 @@ print(run.best_win_rate, run.iterations_completed)
 ## 学習結果の受け取り
 
 - `run.download_available` が true なら `client.autoscientist.with_streaming_response.download(run_id)` で
-  **tar アーカイブ**が落ちてくる。中身は LoRA の場合
+  **tar アーカイブ**が落ちてくる。拡張子は `.tgz` だが中身は **zstd 圧縮**だった（2026-12-15 実測）。
+  `tar xf` なら自動判定できるが、Python の `tarfile` はそのままでは開けない。中身は LoRA の場合
   `adapter_config.json` / `adapter_model.safetensors` / `tokenizer.json` / `trainer_state.json`。
 - ベストイテレーションのチェックポイントであり、最終イテレーションとは限らない。
 - **学習済みモデルをホストしてくれる API はドキュメント上見当たらない。** 配信は自前

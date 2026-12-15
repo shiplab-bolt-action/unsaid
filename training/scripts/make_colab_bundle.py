@@ -14,7 +14,6 @@ Colab ではこれを Google Drive に置いて解凍するだけで、ローカ
 from __future__ import annotations
 
 import argparse
-import tarfile
 import zipfile
 from pathlib import Path
 
@@ -37,13 +36,18 @@ def main() -> int:
     ap.add_argument(
         "--adapter",
         type=Path,
-        default=ROOT / "adaption" / "artifacts",
-        help="AutoScientist が出力した .tgz のディレクトリ",
+        default=ROOT / "Unsaid.tgz",
+        help="AutoScientist が出力した .tgz（training/Unsaid.tgz）",
     )
     args = ap.parse_args()
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    tgzs = sorted(args.adapter.glob("*.tgz")) if args.adapter.is_dir() else []
+    if args.adapter.is_file():
+        tgzs = [args.adapter]
+    elif args.adapter.is_dir():
+        tgzs = sorted(args.adapter.glob("*.tgz"))
+    else:
+        tgzs = []
 
     with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as zf:
         n_src = _add_tree(zf, ROOT / "src", "src")
@@ -57,11 +61,12 @@ def main() -> int:
         if tgzs:
             source = tgzs[-1]
             print(f"adapter: {source.name} を展開して同梱")
+            import subprocess
             import tempfile
 
             with tempfile.TemporaryDirectory() as tmp:
-                with tarfile.open(source) as tar:
-                    tar.extractall(tmp, filter="data")
+                # 拡張子は .tgz だが中身は zstd 圧縮のことがある。tar に任せて自動判定させる。
+                subprocess.run(["tar", "-xf", str(source), "-C", tmp], check=True)
                 _add_tree(zf, Path(tmp), "adaption/adapter")
         else:
             print(f"note: {args.adapter} に .tgz がありません。アダプタ抜きで作ります")
