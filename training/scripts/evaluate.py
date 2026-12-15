@@ -19,6 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from unsaid_training.evaluation.metrics import compute_metrics
 from unsaid_training.schema import ModelInput, ModelOutput
 
+# これを超える失敗率の結果は「測定値」として残さない。
+MAX_FAIL_RATE = 0.2
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -55,6 +58,8 @@ def main() -> int:
                 errors.append(f"{row['id']}: {exc}")
         elif pred_row and pred_row.get("error"):
             errors.append(f"{row['id']}: {pred_row['error']}")
+        elif pred_row is None:
+            errors.append(f"{row['id']}: no prediction")
 
         golds.append(gold)
         inputs.append(inp)
@@ -62,6 +67,21 @@ def main() -> int:
         valid.append(ok)
         if pred_row and "latency_ms" in pred_row:
             latencies.append(float(pred_row["latency_ms"]))
+
+    total = len(gold_rows)
+    if total == 0:
+        print("gold が空です", file=sys.stderr)
+        return 2
+
+    fail_rate = len(errors) / total
+    if fail_rate > MAX_FAIL_RATE:
+        print(
+            f"予測の失敗率が高すぎます: {len(errors)}/{total} ({fail_rate:.1%})\n"
+            "推論サーバが落ちている可能性があります。結果ファイルは書きません。\n"
+            + "\n".join(f"  {e}" for e in errors[:5]),
+            file=sys.stderr,
+        )
+        return 3
 
     metrics = compute_metrics(
         golds,
@@ -73,6 +93,7 @@ def main() -> int:
     metrics["model"] = args.model
     metrics["predictions_file"] = str(args.predictions)
     metrics["parse_errors"] = {"count": len(errors), "sample": errors[:10]}
+    metrics["parse_error_rate"] = round(fail_rate, 4)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")

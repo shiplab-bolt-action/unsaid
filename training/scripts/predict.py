@@ -127,6 +127,34 @@ def predict_one(
     return {"id": row["id"], "raw": None, "error": last_error, "model": model}
 
 
+def check_server(base_url: str, api_key: str | None, model: str) -> str | None:
+    """推論サーバに到達できるか確認する。到達できれば None、駄目なら理由を返す。
+
+    到達できないまま本番ループに入ると、全件が同じエラーで失敗して
+    「0 点」の結果ファイルだけが残る。それを防ぐための事前確認。
+    """
+    url = base_url.rstrip("/") + "/models"
+    request = urllib.request.Request(url)
+    if api_key:
+        request.add_header("Authorization", f"Bearer {api_key}")
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read())
+    except urllib.error.HTTPError:
+        # 応答自体は返っている。認証などの問題はこの後の推論で表面化する。
+        return None
+    except Exception as exc:  # noqa: BLE001 - 接続拒否・DNS 失敗などをまとめて扱う
+        return f"{type(exc).__name__}: {exc}"
+
+    served = [item.get("id") for item in payload.get("data", [])]
+    if served and model not in served:
+        print(
+            f"警告: モデル {model!r} が配信一覧にありません。配信中: {served}",
+            file=sys.stderr,
+        )
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", type=Path, required=True)
@@ -156,6 +184,15 @@ def main() -> int:
     rows = [json.loads(line) for line in args.input.read_text(encoding="utf-8").splitlines() if line]
     if args.limit:
         rows = rows[: args.limit]
+
+    reason = check_server(args.base_url, api_key, args.model)
+    if reason:
+        print(
+            f"推論サーバに到達できません: {args.base_url}\n  {reason}\n"
+            "vLLM が起動しているか確認してください（Colab なら /content/vllm.log）。",
+            file=sys.stderr,
+        )
+        return 3
 
     all_ids = [row["id"] for row in rows]
     done: dict[str, dict] = {}
@@ -210,6 +247,12 @@ def main() -> int:
 
     failed = sum(1 for r in results if r.get("raw") is None)
     print(f"wrote {args.output} ({len(results)} rows, {failed} failed)", file=sys.stderr)
+    if results and failed == len(results):
+        print(
+            "全件失敗しました。この予測ファイルは採点に使えません。",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 
