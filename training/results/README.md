@@ -2,8 +2,24 @@
 
 Unsaid Bench の評価結果を置く。**実際に測定した値だけを入れる。**
 
-現時点（2026-12-14）でモデルの学習・推論はまだ実施していないため、数値ファイルは存在しない。
-推測値や仮の数値を置かないこと。
+## 測定済み（2026-12-15）
+
+`gemma-4-31b-it`（Adaption ホステッド、比較用の高性能 LLM）をテスト 2,502 件で測定。
+
+| 指標 | 値 |
+|---|---:|
+| Accuracy | 0.6563 |
+| Macro-F1 | 0.5602 |
+| Gap Detection Recall | 0.6090 |
+| False Positive Rate | 0.1241 |
+| Evidence Accuracy | 0.6392 |
+| Unsupported Decision Rate | 0.0000 |
+| Structured Output Validity | 0.9460 |
+| Latency (mean / p95) | 1973 ms / 3186 ms |
+
+クラス別 F1: RESOLVED 0.796 / OUT_OF_SCOPE 0.716 / MISSING 0.577 / CONFLICT 0.406 / AMBIGUOUS 0.306。
+
+学習済みモデル（`Qwen3.5-4B` + Unsaid LoRA）は未測定。
 
 ## ファイル
 
