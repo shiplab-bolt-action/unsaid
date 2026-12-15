@@ -1,0 +1,80 @@
+{
+  "samples": 600,
+  "accuracy": 0.24,
+  "macro_f1": 0.1759,
+  "weighted_f1": 0.2556,
+  "per_class": {
+    "RESOLVED": {
+      "precision": 0.6127,
+      "recall": 0.3841,
+      "f1": 0.4722,
+      "support": 276
+    },
+    "MISSING": {
+      "precision": 0.3333,
+      "recall": 0.0281,
+      "f1": 0.0518,
+      "support": 178
+    },
+    "CONFLICT": {
+      "precision": 0.2143,
+      "recall": 0.2857,
+      "f1": 0.2449,
+      "support": 42
+    },
+    "AMBIGUOUS": {
+      "precision": 0.0605,
+      "recall": 0.6562,
+      "f1": 0.1108,
+      "support": 32
+    },
+    "OUT_OF_SCOPE": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 72
+    }
+  },
+  "gap_detection_recall": 0.746,
+  "gap_false_positive_rate": 0.587,
+  "evidence_accuracy": 0.1641,
+  "evidence_precision": 0.4088,
+  "evidence_recall": 0.979,
+  "unsupported_decision_rate": 0.0017,
+  "structured_output_validity": 0.985,
+  "gold_distribution": {
+    "RESOLVED": 276,
+    "OUT_OF_SCOPE": 72,
+    "CONFLICT": 42,
+    "MISSING": 178,
+    "AMBIGUOUS": 32
+  },
+  "pred_distribution": {
+    "CONFLICT": 56,
+    "AMBIGUOUS": 347,
+    "RESOLVED": 173,
+    "MISSING": 15
+  },
+  "latency_ms": {
+    "mean": 30539.0,
+    "p50": 29650.6,
+    "p95": 44684.0
+  },
+  "model": "Qwen3.5-4B (base)",
+  "predictions_file": "results/pred-base600.jsonl",
+  "parse_errors": {
+    "count": 9,
+    "sample": [
+      "F0005-add_conflict-F0005-S01-ja: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0005-add_vague_exception-F0005-S00-en: 1 validation error for ModelOutput\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0049-add_vague_exception-F0049-S05-ja: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0049-add_vague_exception-F0049-S06-ja: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0094-base-F0094-S03-ja: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'RESOLVED', 'c...nt a 2nd year student?'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0139-base-F0139-S06-ja: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0173-base-F0173-S07-en: 1 validation error for ModelOutput\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0180-add_conflict-F0180-S01-en: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0259-flip_decision-F0259-S07-ja: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type"
+    ]
+  },
+  "parse_error_rate": 0.015
+}
