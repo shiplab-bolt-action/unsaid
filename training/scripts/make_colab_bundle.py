@@ -62,6 +62,12 @@ def main() -> int:
         if notebook.is_file():
             zf.write(notebook, "unsaid_bench.ipynb")
 
+        # T4 では --enable-lora が通らないので、ノートブックはこのスクリプトで
+        # LoRA をベースに畳み込んでから配信する。
+        merge_script = ROOT / "colab" / "merge_lora.py"
+        if merge_script.is_file():
+            zf.write(merge_script, "merge_lora.py")
+
         if tgzs:
             source = tgzs[-1]
             print(f"adapter: {source.name} を展開して同梱")
@@ -77,7 +83,7 @@ def main() -> int:
 
     size_mb = args.out.stat().st_size / 1_048_576
     print(f"wrote {args.out} ({size_mb:.1f} MB)  src={n_src} scripts={n_scripts}")
-    print("→ Google Drive の MyDrive/unsaid/ に置いてください")
+    print("→ 50MB 以下の分割ファイルにして Colab のセッション ストレージに置いてください")
     print("→ ノートブックは zip 内の unsaid_bench.ipynb を Colab にアップロードして開く")
     return 0
 

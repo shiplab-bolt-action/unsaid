@@ -32,6 +32,29 @@ def test_check_server_reports_unreachable() -> None:
     assert reason, "接続できないのに None を返した"
 
 
+def test_build_body_merges_extra() -> None:
+    """--extra-body は本文に上書きマージされる。
+
+    Qwen3.5 は既定で thinking が有効で、JSON を出す前に max_tokens に達する。
+    chat_template_kwargs を渡すためにこの経路が要る。
+    """
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        from predict import build_body  # noqa: PLC0415 - scripts はパッケージではない
+    finally:
+        sys.path.pop(0)
+
+    extra = {"chat_template_kwargs": {"enable_thinking": False}}
+    body = json.loads(build_body("m", "p", "s", 0.0, 512, extra))
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert body["messages"][0] == {"role": "system", "content": "s"}
+    assert body["max_tokens"] == 512
+
+    plain = json.loads(build_body("m", "p", "", 0.0, 512))
+    assert [m["role"] for m in plain["messages"]] == ["user"], "system が空なら入れない"
+    assert "chat_template_kwargs" not in plain
+
+
 def test_evaluate_refuses_all_failed_predictions(tmp_path: Path) -> None:
     gold = tmp_path / "gold.jsonl"
     preds = tmp_path / "pred.jsonl"

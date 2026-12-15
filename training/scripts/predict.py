@@ -43,6 +43,29 @@ def strip_fences(text: str) -> str:
     return _FENCE.sub("", text).strip()
 
 
+def build_body(
+    model: str,
+    prompt: str,
+    system: str,
+    temperature: float,
+    max_tokens: int,
+    extra: dict | None = None,
+) -> bytes:
+    """リクエスト本文。extra はそのまま上書きマージする（chat_template_kwargs など）。"""
+    messages = [{"role": "user", "content": prompt}]
+    if system:
+        messages.insert(0, {"role": "system", "content": system})
+    body: dict = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if extra:
+        body.update(extra)
+    return json.dumps(body).encode()
+
+
 def chat(
     base_url: str,
     model: str,
@@ -51,18 +74,9 @@ def chat(
     max_tokens: int,
     temperature: float,
     system: str = "",
+    extra: dict | None = None,
 ) -> tuple[str, float]:
-    messages = [{"role": "user", "content": prompt}]
-    if system:
-        messages.insert(0, {"role": "system", "content": system})
-    body = json.dumps(
-        {
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-    ).encode()
+    body = build_body(model, prompt, system, temperature, max_tokens, extra)
     req = urllib.request.Request(
         f"{base_url.rstrip('/')}/chat/completions",
         data=body,
@@ -88,13 +102,14 @@ def predict_one(
     temperature: float,
     retries: int,
     system: str = "",
+    extra: dict | None = None,
 ) -> dict:
     last_error = ""
     attempt = 0
     while attempt <= retries:
         try:
             raw, latency = chat(
-                base_url, model, row["instruction"], api_key, max_tokens, temperature, system
+                base_url, model, row["instruction"], api_key, max_tokens, temperature, system, extra
             )
             return {
                 "id": row["id"],
@@ -173,7 +188,20 @@ def main() -> int:
         default=APP_SYSTEM_OPTIMIZED,
         help='システムプロンプト。空文字で無効。既定はアプリ側 inference と同じ',
     )
+    ap.add_argument(
+        "--extra-body",
+        default="",
+        help='リクエストに上書きマージする JSON。例: \'{"chat_template_kwargs": {"enable_thinking": false}}\'',
+    )
     args = ap.parse_args()
+
+    extra: dict | None = None
+    if args.extra_body:
+        try:
+            extra = json.loads(args.extra_body)
+        except json.JSONDecodeError as exc:
+            print(f"--extra-body が JSON ではありません: {exc}", file=sys.stderr)
+            return 2
 
     load_dotenv()
     api_key = os.environ.get(args.api_key_env) if args.api_key_env else None
@@ -231,6 +259,7 @@ def main() -> int:
                 temperature=args.temperature,
                 retries=args.retries,
                 system=args.system,
+                extra=extra,
             ): row["id"]
             for row in rows
         }
