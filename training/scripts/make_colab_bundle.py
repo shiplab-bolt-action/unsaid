@@ -58,6 +58,10 @@ def main() -> int:
         else:
             print(f"warning: {test_file} がありません（先に build_dataset.py を実行）")
 
+        notebook = ROOT / "colab" / "unsaid_bench.ipynb"
+        if notebook.is_file():
+            zf.write(notebook, "unsaid_bench.ipynb")
+
         if tgzs:
             source = tgzs[-1]
             print(f"adapter: {source.name} を展開して同梱")
@@ -74,6 +78,7 @@ def main() -> int:
     size_mb = args.out.stat().st_size / 1_048_576
     print(f"wrote {args.out} ({size_mb:.1f} MB)  src={n_src} scripts={n_scripts}")
     print("→ Google Drive の MyDrive/unsaid/ に置いてください")
+    print("→ ノートブックは zip 内の unsaid_bench.ipynb を Colab にアップロードして開く")
     return 0
 
 
