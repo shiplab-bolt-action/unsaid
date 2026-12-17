@@ -50,7 +50,8 @@ uv run python training/scripts/build_dataset.py --families 400     # 約 24,000 
 uv run python training/scripts/build_dataset.py --families 20      # 動作確認用
 ```
 
-同じ `--seed` からは常に同じデータセットが出ます。
+同じ `--seed` からは常に同じデータセットが出ます。検証で致命的な問題（重複・リーク・
+自然文の忠実性違反・スキーマ不正・status 欠落）があれば `build_dataset.py` は非ゼロで終了します。
 
 `training/data/` に出力:
 
@@ -119,6 +120,8 @@ uv run python training/scripts/evaluate.py \
 
 指標: Accuracy / Macro-F1 / Precision / Recall / Gap Detection Recall / False Positive Rate /
 Evidence Accuracy / Unsupported Decision Rate / Structured Output Validity / Latency。
+証拠（`related_policies`）の Accuracy / Precision / Recall は全件対象（無効な予測は誤り・
+recall の FN に算入）と、有効な予測だけに限定した `*_valid_only` の両方を保存します。
 
 > `results/` には **実際に測った値しか置きません**。
 > AutoScientist の `best_win_rate`（プラットフォーム内部の holdout 比較）と Unsaid Bench の
@@ -135,6 +138,8 @@ Evidence Accuracy / Unsupported Decision Rate / Structured Output Validity / Lat
 
 T4 では `--enable-lora` が通らないので、LoRA を `colab/merge_lora.py` でベースに畳み込んでから
 `--enforce-eager` 付きで vLLM 配信し、層化サブセット 600 行でベースと学習後を同じ条件で採点します。
+Qwen3.5 の thinking は `--default-chat-template-kwargs '{"enable_thinking": false}'` で止めます
+（アプリの `inference.py` は `chat_template_kwargs` を送らないため。`inference.infer` からの接続確認済み）。
 cloudflared の一時 URL も発行できます。手順と罠は [colab/unsaid_bench.ipynb](colab/unsaid_bench.ipynb) と
 `colab/setup.sh` / `colab/bench.sh` にまとめてあります。
 

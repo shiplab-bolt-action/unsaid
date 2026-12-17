@@ -106,3 +106,219 @@ def test_evaluate_refuses_all_failed_predictions(tmp_path: Path) -> None:
 
     assert result.returncode == 3, result.stderr
     assert not out.exists(), "失敗した予測から結果ファイルを作ってしまった"
+
+
+def _write_minimal_gold(path: Path) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "id": "x1",
+                "input": {
+                    "action": "return",
+                    "scope": "return",
+                    "policies": {"R1": "30日以内なら返品できる。"},
+                    "facts": {"days_since_purchase": "10"},
+                },
+                "output": {
+                    "status": "RESOLVED",
+                    "category": "coverage",
+                    "related_policies": ["R1"],
+                    "missing_information": "",
+                    "clarification_question": "",
+                },
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def _valid_output_json(related: list[str] | None = None) -> str:
+    return json.dumps(
+        {
+            "status": "RESOLVED",
+            "category": "coverage",
+            "related_policies": related or ["R1"],
+            "missing_information": "",
+            "clarification_question": "",
+        },
+        ensure_ascii=False,
+    )
+
+
+def test_evaluate_refuses_empty_prediction_rows(tmp_path: Path) -> None:
+    gold = tmp_path / "gold.jsonl"
+    preds = tmp_path / "pred.jsonl"
+    out = tmp_path / "out.json"
+    _write_minimal_gold(gold)
+
+    cases = [
+        {"id": "x1", "raw": "", "json": "", "error": None},
+        {"id": "x1", "raw": "", "json": None},
+        {"id": "x1", "raw": "", "json": "{}"},
+        {"id": "x1", "raw": "", "json": _valid_output_json()},
+        {"id": "x1", "raw": _valid_output_json(["R2"]), "json": _valid_output_json(["R2"])},
+    ]
+    for payload in cases:
+        preds.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
+        if out.exists():
+            out.unlink()
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS / "evaluate.py"),
+                "--gold",
+                str(gold),
+                "--predictions",
+                str(preds),
+                "--out",
+                str(out),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 3, (payload, result.stderr)
+        assert not out.exists(), "無効な予測から結果ファイルを作ってしまった"
+
+
+def test_evaluate_accepts_valid_prediction(tmp_path: Path) -> None:
+    gold = tmp_path / "gold.jsonl"
+    preds = tmp_path / "pred.jsonl"
+    out = tmp_path / "out.json"
+    _write_minimal_gold(gold)
+    valid = _valid_output_json()
+    preds.write_text(
+        json.dumps({"id": "x1", "raw": valid, "json": valid, "latency_ms": 12.5}, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS / "evaluate.py"),
+            "--gold",
+            str(gold),
+            "--predictions",
+            str(preds),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    metrics = json.loads(out.read_text(encoding="utf-8"))
+    assert metrics["parse_error_rate"] == 0.0
+    assert metrics["valid_predictions"] == 1
+    assert metrics["evidence_accuracy"] == 1.0
+    assert metrics["evidence_accuracy_valid_only"] == 1.0
+
+
+def test_predict_reuse_requires_matching_provenance() -> None:
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        from predict import config_digest, input_digest, is_reusable  # noqa: PLC0415
+    finally:
+        sys.path.pop(0)
+
+    row = {"id": "x1", "instruction": "hello"}
+    run_id = config_digest("model-a", "system-a", 512, 0.0, None)
+    digest = input_digest(row)
+    record = {"id": "x1", "raw": "{}", "run_id": run_id, "input_sha256": digest}
+
+    assert is_reusable(record, run_id=run_id, input_hash=digest)
+    assert not is_reusable({**record, "raw": ""}, run_id=run_id, input_hash=digest)
+    assert not is_reusable({"id": "x1", "raw": "{}"}, run_id=run_id, input_hash=digest)
+    assert not is_reusable(
+        record, run_id=config_digest("model-b", "system-a", 512, 0.0, None), input_hash=digest
+    )
+    assert not is_reusable(
+        record, run_id=config_digest("model-a", "system-b", 512, 0.0, None), input_hash=digest
+    )
+    assert not is_reusable(
+        record, run_id=config_digest("model-a", "system-a", 256, 0.0, None), input_hash=digest
+    )
+    assert not is_reusable(
+        record, run_id=config_digest("model-a", "system-a", 512, 0.1, None), input_hash=digest
+    )
+    assert not is_reusable(
+        record,
+        run_id=config_digest("model-a", "system-a", 512, 0.0, {"chat_template_kwargs": {"enable_thinking": False}}),
+        input_hash=digest,
+    )
+    assert not is_reusable(
+        record, run_id=run_id, input_hash=input_digest({"id": "x1", "instruction": "changed"})
+    )
+
+
+def test_predict_skip_existing_discards_mismatched_records(tmp_path: Path) -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: PLC0415
+
+    calls: list[dict] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args: object) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            body = json.dumps({"data": [{"id": "model-a"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            calls.append(json.loads(self.rfile.read(length)))
+            body = json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        input_path = tmp_path / "input.jsonl"
+        output_path = tmp_path / "output.jsonl"
+        input_path.write_text(json.dumps({"id": "x1", "instruction": "hello"}) + "\n", encoding="utf-8")
+        output_path.write_text(
+            json.dumps({"id": "x1", "raw": "old", "json": "old"}) + "\n", encoding="utf-8"
+        )
+        cmd = [
+            sys.executable,
+            str(SCRIPTS / "predict.py"),
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_path),
+            "--base-url",
+            f"http://127.0.0.1:{server.server_address[1]}/v1",
+            "--model",
+            "model-a",
+            "--concurrency",
+            "1",
+            "--retries",
+            "0",
+            "--skip-existing",
+        ]
+        first = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        assert first.returncode == 0, first.stderr
+        assert len(calls) == 1, "条件が不明な旧形式の予測を再利用してしまった"
+        records = [json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines()]
+        assert len(records) == 1
+        assert records[0]["raw"] == "{}"
+        assert records[0]["run_id"] and records[0]["input_sha256"]
+
+        second = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        assert second.returncode == 0, second.stderr
+        assert len(calls) == 1, "同じ条件・入力の成功済み予測を再利用しなかった"
+    finally:
+        server.shutdown()
+        server.server_close()

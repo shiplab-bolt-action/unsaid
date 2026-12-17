@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -41,6 +42,40 @@ _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
 def strip_fences(text: str) -> str:
     return _FENCE.sub("", text).strip()
+
+
+def _sha256_json(value: object) -> str:
+    payload = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
+def input_digest(row: dict) -> str:
+    """入力行そのもののハッシュ。データセットを変更したら再利用しない。"""
+    return _sha256_json(row)
+
+
+def config_digest(model: str, system: str, max_tokens: int, temperature: float, extra: dict | None) -> str:
+    """モデル・プロンプト・推論パラメータのハッシュ。実行条件を変えたら再利用しない。"""
+    return _sha256_json(
+        {
+            "model": model,
+            "system": system,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "extra": extra or {},
+        }
+    )
+
+
+def is_reusable(record: dict, *, run_id: str, input_hash: str) -> bool:
+    """--skip-existing で再利用してよい予測か。旧形式（メタデータなし）も再利用しない。"""
+    raw = record.get("raw")
+    return (
+        isinstance(raw, str)
+        and bool(raw.strip())
+        and record.get("run_id") == run_id
+        and record.get("input_sha256") == input_hash
+    )
 
 
 def build_body(
@@ -212,6 +247,8 @@ def main() -> int:
     rows = [json.loads(line) for line in args.input.read_text(encoding="utf-8").splitlines() if line]
     if args.limit:
         rows = rows[: args.limit]
+    run_id = config_digest(args.model, args.system, args.max_tokens, args.temperature, extra)
+    input_hashes = {row["id"]: input_digest(row) for row in rows}
 
     reason = check_server(args.base_url, api_key, args.model)
     if reason:
@@ -225,15 +262,24 @@ def main() -> int:
     all_ids = [row["id"] for row in rows]
     done: dict[str, dict] = {}
     if args.skip_existing and args.output.exists():
+        discarded = 0
         for line in args.output.read_text(encoding="utf-8").splitlines():
             if not line:
                 continue
             record = json.loads(line)
-            # 成功済みだけ残す。失敗した行は再試行する。
-            if record.get("raw") is not None:
-                done[record["id"]] = record
+            rid = record.get("id")
+            # 同じ実行条件・同じ入力で成功した行だけ再利用する。失敗や旧形式は再試行する。
+            if rid in input_hashes and is_reusable(
+                record, run_id=run_id, input_hash=input_hashes[rid]
+            ):
+                done[rid] = record
+            else:
+                discarded += 1
         rows = [r for r in rows if r["id"] not in done]
-        print(f"resume: {len(done)} done, {len(rows)} to run", file=sys.stderr)
+        print(
+            f"resume: {len(done)} done, {len(rows)} to run, {discarded} discarded",
+            file=sys.stderr,
+        )
 
     order = {rid: index for index, rid in enumerate(all_ids)}
     merged: dict[str, dict] = dict(done)
@@ -265,6 +311,8 @@ def main() -> int:
         }
         for i, future in enumerate(as_completed(futures), 1):
             record = future.result()
+            record["run_id"] = run_id
+            record["input_sha256"] = input_hashes[record["id"]]
             merged[record["id"]] = record
             if i % 100 == 0 or i == len(futures):
                 flush()

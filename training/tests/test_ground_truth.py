@@ -127,3 +127,76 @@ def test_and_conditions(policy_factory, scenario_factory):
     ng = judge(policies, scenario_factory({"days_since_purchase": 10, "opened": True}))
     assert ok.status is Status.RESOLVED
     assert ng.status is Status.MISSING
+
+
+def test_unknown_higher_priority_rule_is_missing_not_conflict(policy_factory, scenario_factory):
+    policies = [
+        policy_factory("R1", decision=Decision.ALLOW, priority=100),
+        policy_factory("R2", decision=Decision.DENY, priority=100),
+        policy_factory(
+            "R3",
+            conditions=Atom(field="opened", op=Op.EQ, value=True),
+            decision=Decision.ALLOW,
+            priority=110,
+        ),
+    ]
+    verdict = judge(policies, scenario_factory({"days_since_purchase": 10}))
+    assert verdict.status is Status.MISSING
+    assert verdict.category == "missing_attribute"
+    assert verdict.missing_fields == ("opened",)
+
+
+def test_unknown_higher_priority_vague_rule_is_ambiguous(policy_factory, scenario_factory):
+    policies = [
+        policy_factory("R1", decision=Decision.ALLOW, priority=100),
+        policy_factory("R2", decision=Decision.DENY, priority=100),
+        policy_factory("R3", conditions=Vague(term="special_circumstances"), decision=Decision.ALLOW, priority=110),
+    ]
+    verdict = judge(policies, scenario_factory({"days_since_purchase": 10}))
+    assert verdict.status is Status.AMBIGUOUS
+    assert verdict.vague_terms == ("special_circumstances",)
+
+
+def test_lower_priority_unknown_rule_does_not_hide_conflict(policy_factory, scenario_factory):
+    policies = [
+        policy_factory("R1", decision=Decision.ALLOW, priority=100),
+        policy_factory("R2", decision=Decision.DENY, priority=100),
+        policy_factory(
+            "R3",
+            conditions=Atom(field="opened", op=Op.EQ, value=True),
+            decision=Decision.ALLOW,
+            priority=90,
+        ),
+    ]
+    verdict = judge(policies, scenario_factory({"days_since_purchase": 10}))
+    assert verdict.status is Status.CONFLICT
+    assert verdict.related == ("R1", "R2")
+
+
+def test_negated_same_unknown_condition_is_correlated(policy_factory, scenario_factory):
+    cond = Atom(field="days_since_purchase", op=Op.LTE, value=30)
+    policies = [
+        policy_factory("R1", conditions=cond, decision=Decision.ALLOW),
+        policy_factory("R2", conditions=NotCond(condition=cond), decision=Decision.ALLOW),
+    ]
+    verdict = judge(policies, scenario_factory({}))
+    assert verdict.status is Status.RESOLVED
+    assert verdict.decision is Decision.ALLOW
+
+
+def test_complementary_unknown_atoms_are_correlated(policy_factory, scenario_factory):
+    policies = [
+        policy_factory(
+            "R1",
+            conditions=Atom(field="days_since_purchase", op=Op.LTE, value=30),
+            decision=Decision.ALLOW,
+        ),
+        policy_factory(
+            "R2",
+            conditions=Atom(field="days_since_purchase", op=Op.GT, value=30),
+            decision=Decision.ALLOW,
+        ),
+    ]
+    verdict = judge(policies, scenario_factory({}))
+    assert verdict.status is Status.RESOLVED
+    assert verdict.decision is Decision.ALLOW

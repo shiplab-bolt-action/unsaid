@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from unsaid_training.evaluation.metrics import compute_metrics
-from unsaid_training.schema import ModelInput, ModelOutput
+from unsaid_training.schema import ModelInput, ModelOutput, validate_output
 
 # これを超える失敗率の結果は「測定値」として残さない。
 MAX_FAIL_RATE = 0.2
@@ -50,16 +50,28 @@ def main() -> int:
 
         pred: ModelOutput | None = None
         ok = False
-        if pred_row and pred_row.get("json"):
-            try:
-                pred = ModelOutput.model_validate_json(pred_row["json"])
-                ok = True
-            except Exception as exc:
-                errors.append(f"{row['id']}: {exc}")
-        elif pred_row and pred_row.get("error"):
-            errors.append(f"{row['id']}: {pred_row['error']}")
-        elif pred_row is None:
-            errors.append(f"{row['id']}: no prediction")
+        error: str | None = None
+        if pred_row is None:
+            error = "no prediction"
+        elif pred_row.get("error"):
+            error = str(pred_row["error"])
+        else:
+            raw_text = pred_row.get("raw")
+            raw_json = pred_row.get("json")
+            if not isinstance(raw_json, str) or not raw_json.strip() or (
+                "raw" in pred_row and (not isinstance(raw_text, str) or not raw_text.strip())
+            ):
+                error = "empty prediction"
+            else:
+                try:
+                    pred = ModelOutput.model_validate_json(raw_json)
+                    validate_output(pred, inp.policies)
+                    ok = True
+                except Exception as exc:  # noqa: BLE001 - 形式不正はすべて失敗として数える
+                    error = f"{type(exc).__name__}: {exc}"
+                    pred = None
+        if error is not None:
+            errors.append(f"{row['id']}: {error}")
 
         golds.append(gold)
         inputs.append(inp)

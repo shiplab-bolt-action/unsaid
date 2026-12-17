@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from unsaid_training.build import BuildConfig, build_samples
 from unsaid_training.export import to_full_row, write_jsonl, write_split_files
 from unsaid_training.schema import Sample
-from unsaid_training.validate import validate, write_report
+from unsaid_training.validate import fatal_issues, validate, write_report
 
 
 def _balance(samples: list[Sample], max_per_class: int, seed: int) -> list[Sample]:
@@ -90,6 +90,7 @@ def main() -> int:
 
     report = validate(samples)
     write_report(report, args.out / "validation_report.json")
+    issues = fatal_issues(report)
 
     print(json.dumps(manifest["splits"], ensure_ascii=False, indent=2))
     print(f"report: {args.out / 'validation_report.json'}")
@@ -105,6 +106,9 @@ def main() -> int:
         "invalid:",
         report["schema_invalid"]["count"],
     )
+    if issues:
+        print("validation failed: " + "; ".join(issues), file=sys.stderr)
+        return 1
     return 0
 
 

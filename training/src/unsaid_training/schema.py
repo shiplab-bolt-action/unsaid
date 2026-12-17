@@ -16,6 +16,7 @@ docs/model-contract.md の仕様と 1:1 で対応する。ここを変えると�
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
@@ -176,10 +177,10 @@ class ModelOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Status
-    category: str
+    category: str = Field(max_length=500)
     related_policies: list[str]
-    missing_information: str
-    clarification_question: str
+    missing_information: str = Field(max_length=500)
+    clarification_question: str = Field(max_length=500)
 
     @model_validator(mode="after")
     def _check_contract(self) -> ModelOutput:
@@ -187,10 +188,20 @@ class ModelOutput(BaseModel):
             raise ValueError("RESOLVED requires at least one policy id")
         if self.status is Status.CONFLICT and len(self.related_policies) < 2:
             raise ValueError("CONFLICT requires at least two policy ids")
+        if len(set(self.related_policies)) != len(self.related_policies):
+            raise ValueError("related_policies must not contain duplicates")
         gap = self.status in (Status.MISSING, Status.CONFLICT, Status.AMBIGUOUS)
         if bool(self.clarification_question.strip()) != gap:
             raise ValueError("clarification_question must be set only for gaps")
         return self
+
+
+def validate_output(output: ModelOutput, policies: Mapping[str, object]) -> ModelOutput:
+    """出力がアプリ側 ``inference.validate`` の規則 ID 存在確認を通ることを検証する。"""
+    unknown = sorted({pid for pid in output.related_policies if pid not in policies})
+    if unknown:
+        raise ValueError(f"related_policies contains unknown policy ids: {unknown}")
+    return output
 
 
 class Sample(BaseModel):

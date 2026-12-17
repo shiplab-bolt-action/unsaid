@@ -70,7 +70,8 @@
 
 ## 4. アプリ側バリデータが要求する不変条件
 
-`inference.validate` と同じ。モデル側でも `ModelOutput` のバリデータで担保している。
+`inference.validate` と同じ。文字数・重複・status ごとの条件は `ModelOutput`、
+入力の `policies` に存在する ID であることは `validate_output`（`evaluate.py` が利用）で担保する。
 
 - キー集合は 5 つちょうど。
 - `related_policies` 以外は文字列（500 文字以内）。
@@ -107,8 +108,9 @@ Check exceptions and fallback procedures.
 | `*.full.jsonl` | 入力・期待出力・生成メタデータ。評価用 |
 | `manifest.json` | split ごとの件数・言語・**sha256** |
 
-`train.py launch` は `manifest.json` の sha256 と実ファイルを照合してからアップロードする。
-不一致なら学習を開始しない。
+`train.py launch` は `manifest.json` の sha256 と実ファイルを照合し、
+`validation_report.json` に致命的な問題（重複・リーク・忠実性違反・スキーマ不正・status 欠落）がないことを
+確認してからアップロードする。不一致や問題があれば学習を開始しない。
 
 ## 7. アプリ側で必要な処理
 

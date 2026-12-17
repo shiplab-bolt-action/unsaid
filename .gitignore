@@ -31,6 +31,7 @@ training/adaption/artifacts/
 training/adaption/train.log
 training/results/pred-*.jsonl
 training/colab/*.zip
+training/colab/*.zip.*
 benchmarks/results/*.json
 
 # --- model weights ---

@@ -80,3 +80,17 @@ def test_invalid_prediction_counts_as_wrong():
     m = compute_metrics(golds, preds, inputs, raw_valid=[False])
     assert m["accuracy"] == 0.0
     assert m["structured_output_validity"] == 0.0
+
+
+def test_evidence_metrics_distinguish_all_samples_and_valid_only():
+    golds = [_out(Status.RESOLVED, ["R1"]), _out(Status.RESOLVED, ["R1"])]
+    preds: list[ModelOutput | None] = [_out(Status.RESOLVED, ["R1"]), None]
+    inputs = [_input(["R1"]), _input(["R1"])]
+    m = compute_metrics(golds, preds, inputs, raw_valid=[True, False])
+    assert m["valid_predictions"] == 1
+    assert m["evidence_accuracy"] == 0.5
+    assert m["evidence_accuracy_valid_only"] == 1.0
+    assert m["evidence_recall"] == 0.5
+    assert m["evidence_recall_valid_only"] == 1.0
+    assert m["evidence_precision"] == 1.0
+    assert m["evidence_precision_valid_only"] == 1.0

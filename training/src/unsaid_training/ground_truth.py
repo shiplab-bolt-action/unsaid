@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import product
@@ -138,6 +139,80 @@ def rule_applicability(policy: Policy, values: dict[str, Any]) -> EvalResult:
     return EvalResult(True, missing, vague)
 
 
+AtomKey = tuple[str, str, str, str]
+
+
+def _atom_key_parts(cond: Atom) -> tuple[AtomKey, bool]:
+    """同じ条件・その否定を同じ基底キーに正規化し、否定フラグを返す。"""
+    if cond.op in (Op.LT, Op.GTE):
+        base, negated = Op.LT, cond.op is Op.GTE
+    elif cond.op in (Op.LTE, Op.GT):
+        base, negated = Op.LTE, cond.op is Op.GT
+    elif cond.op in (Op.EQ, Op.NE):
+        base, negated = Op.EQ, cond.op is Op.NE
+    elif cond.op in (Op.IN, Op.NOT_IN):
+        base, negated = Op.IN, cond.op is Op.NOT_IN
+    elif cond.op in (Op.EXISTS, Op.NOT_EXISTS):
+        base, negated = Op.EXISTS, cond.op is Op.NOT_EXISTS
+    else:  # pragma: no cover - schema の Op は網羅済み
+        raise ValueError(f"unsupported operator: {cond.op}")
+    value = json.dumps(cond.value, sort_keys=True, ensure_ascii=False, default=str)
+    return ("atom", cond.field, base.value, value), negated
+
+
+def _vague_key(cond: Vague) -> AtomKey:
+    return ("vague", cond.term, cond.field or "", "")
+
+
+def _collect_unknown_keys(cond: Any, values: dict[str, Any], out: set[AtomKey]) -> None:
+    if isinstance(cond, Atom):
+        if eval_condition(cond, values).value is UNKNOWN:
+            key, _ = _atom_key_parts(cond)
+            out.add(key)
+        return
+    if isinstance(cond, Vague):
+        out.add(_vague_key(cond))
+        return
+    if isinstance(cond, (AllOf, AnyOf)):
+        for c in cond.conditions:
+            _collect_unknown_keys(c, values, out)
+        return
+    if isinstance(cond, NotCond):
+        _collect_unknown_keys(cond.condition, values, out)
+        return
+    raise TypeError(f"unknown condition node: {type(cond)!r}")
+
+
+def _eval_with_assignment(cond: Any, values: dict[str, Any], assignment: dict[AtomKey, bool]) -> bool:
+    """未知の原子命題への割り当ての下で条件を 2 値評価する。"""
+    if isinstance(cond, Atom):
+        key, negated = _atom_key_parts(cond)
+        if key in assignment:
+            return assignment[key] != negated
+        result = eval_condition(cond, values).value
+        if result is UNKNOWN:  # pragma: no cover - 未知キーは事前に収集している
+            raise KeyError(key)
+        return result
+    if isinstance(cond, Vague):
+        key = _vague_key(cond)
+        if key not in assignment:  # pragma: no cover
+            raise KeyError(key)
+        return assignment[key]
+    if isinstance(cond, AllOf):
+        return all(_eval_with_assignment(c, values, assignment) for c in cond.conditions)
+    if isinstance(cond, AnyOf):
+        return any(_eval_with_assignment(c, values, assignment) for c in cond.conditions)
+    if isinstance(cond, NotCond):
+        return not _eval_with_assignment(cond.condition, values, assignment)
+    raise TypeError(f"unknown condition node: {type(cond)!r}")
+
+
+def _applicable_with_assignment(policy: Policy, values: dict[str, Any], assignment: dict[AtomKey, bool]) -> bool:
+    if not _eval_with_assignment(policy.conditions, values, assignment):
+        return False
+    return not any(_eval_with_assignment(e, values, assignment) for e in policy.exceptions)
+
+
 def _count_true_atoms(cond: Any, values: dict[str, Any]) -> int:
     if isinstance(cond, Atom):
         return 1 if eval_condition(cond, values).value is True else 0
@@ -190,59 +265,56 @@ def judge(policies: list[Policy], scenario: Scenario) -> Verdict:
 
     relevant = [p for p in policies if p.scope == scenario.scope]
     evals = [(p, rule_applicability(p, scenario.values)) for p in relevant]
-    definite = [p for p, e in evals if e.value is True]
     unknown = [(p, e) for p, e in evals if e.value is None]
 
-    base = _resolve(definite)
-    if base is CONFLICT:
-        top = max(p.priority for p in definite)
-        ids = tuple(sorted(p.id for p in definite if p.priority == top))
-        return Verdict(
-            status=Status.CONFLICT,
-            decision=None,
-            category="conflicting_rules",
-            related=ids,
-            reason="same_priority_conflicting_decisions",
-        )
+    # 不明な原子条件（同じ条件・その否定は同じキー）に真偽を割り当てて、
+    # 優先順位を含めた結論が変わるかを全解釈で列挙する。
+    keys: set[AtomKey] = set()
+    for p in relevant:
+        _collect_unknown_keys(p.conditions, scenario.values, keys)
+        for exc in p.exceptions:
+            _collect_unknown_keys(exc, scenario.values, keys)
+    ordered_keys = sorted(keys)
 
-    if not unknown:
-        if base is NONE:
+    outcomes: dict[Any, list[Policy]] = {}
+    if len(ordered_keys) > 12:  # pragma: no cover - 生成器では起こらない
+        assignment = {key: True for key in ordered_keys}
+        active = [p for p in relevant if _applicable_with_assignment(p, scenario.values, assignment)]
+        outcomes[_resolve(active)] = active
+    else:
+        for flags in product([False, True], repeat=len(ordered_keys)):
+            assignment = dict(zip(ordered_keys, flags, strict=True))
+            active = [p for p in relevant if _applicable_with_assignment(p, scenario.values, assignment)]
+            outcomes.setdefault(_resolve(active), active)
+
+    if len(outcomes) == 1:
+        key, active = next(iter(outcomes.items()))
+        if key is CONFLICT:
+            top = max(p.priority for p in active)
+            ids = tuple(sorted(p.id for p in active if p.priority == top))
+            return Verdict(
+                status=Status.CONFLICT,
+                decision=None,
+                category="conflicting_rules",
+                related=ids,
+                reason="same_priority_conflicting_decisions",
+            )
+        if key is NONE:
             return _undefined_case(relevant, scenario)
+        top = max(p.priority for p in active)
         return Verdict(
             status=Status.RESOLVED,
-            decision=base,  # type: ignore[arg-type]
+            decision=key,
             category=None,
-            related=tuple(sorted(p.id for p in definite if p.priority == max(q.priority for q in definite))),
-            reason="covered_by_policy",
+            related=tuple(sorted(p.id for p in active if p.priority == top)),
+            reason="covered_by_policy" if not unknown else "same_decision_under_all_interpretations",
         )
 
-    # 不明な条件を「成立する/しない」で列挙し、結論が変わるか確認する。
     missing: set[str] = set()
     vague: set[str] = set()
     for _, e in unknown:
         missing |= set(e.missing_fields)
         vague |= set(e.vague_terms)
-
-    outcomes: dict[Any, list[Policy]] = {}
-    if len(unknown) > 12:  # pragma: no cover - 生成器では起こらない
-        active = definite + [p for p, _ in unknown]
-        outcomes.setdefault(_resolve(active), active)
-    else:
-        for flags in product([False, True], repeat=len(unknown)):
-            active = definite + [p for (p, _), on in zip(unknown, flags, strict=True) if on]
-            outcomes.setdefault(_resolve(active), active)
-
-    if len(outcomes) == 1:
-        key = next(iter(outcomes))
-        if key is NONE:
-            return _undefined_case(relevant, scenario)
-        return Verdict(
-            status=Status.RESOLVED,
-            decision=key,
-            category=None,
-            related=tuple(sorted(p.id for p in outcomes[key] if p.priority == max(q.priority for q in outcomes[key]))),
-            reason="same_decision_under_all_interpretations",
-        )
 
     related = tuple(sorted({p.id for p, _ in unknown}))
     if missing:

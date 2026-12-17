@@ -19,9 +19,6 @@ e2e:
 training-data:
 	$(UV_RUN) python training/scripts/build_dataset.py
 
-training-adaption:
-	$(UV_RUN) python training/scripts/train_adaption.py
-
 build:
 	$(UV_RUN) python -m compileall -q *.py training/train.py
 	node --check web/app.js

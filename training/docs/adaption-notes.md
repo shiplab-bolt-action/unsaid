@@ -42,7 +42,7 @@ dataset = client.datasets.upload_file(
 | alignment（DPO）の最低ペア数 | 12,000 |
 
 汎用データは `augmentation_general_rows` で足せる。ドメイン行数 D に対して
-`general = ceil(0.4 * D / 0.6)` が 40% になる（`scripts/train_adaption.py` で自動計算）。
+`general = ceil(0.4 * D / 0.6)` が 40% になる（`training/train.py` で自動計算）。
 
 ## ベースモデル（SFT 対応・抜粋）
 

@@ -83,22 +83,34 @@ def compute_metrics(
         if g.status is Status.RESOLVED and p is not None and p.status in GAP_STATUSES
     )
 
-    # 根拠（related_policies）の一致
+    # 根拠（related_policies）の一致。
+    # 全件対象（無効な予測は根拠なし = 誤り・全 gold を recall の FN に算入）と、
+    # 有効な予測だけに限定した指標を別々に出す。
     evidence_exact = 0
     ev_tp = ev_fp = ev_fn = 0
+    valid_exact = 0
+    valid_tp = valid_fp = valid_fn = 0
     unsupported = 0
     predicted = 0
     for g, p, inp in zip(golds, preds, inputs, strict=True):
+        gold_ids = set(g.related_policies)
         if p is None:
+            ev_fn += len(gold_ids)
             continue
         predicted += 1
-        gold_ids = set(g.related_policies)
         pred_ids = set(p.related_policies)
         if gold_ids == pred_ids:
             evidence_exact += 1
-        ev_tp += len(gold_ids & pred_ids)
-        ev_fp += len(pred_ids - gold_ids)
-        ev_fn += len(gold_ids - pred_ids)
+            valid_exact += 1
+        tp = len(gold_ids & pred_ids)
+        fp = len(pred_ids - gold_ids)
+        fn = len(gold_ids - pred_ids)
+        ev_tp += tp
+        ev_fp += fp
+        ev_fn += fn
+        valid_tp += tp
+        valid_fp += fp
+        valid_fn += fn
 
         # 根拠の捏造・欠落。MISSING / AMBIGUOUS は根拠なしもあり得るので対象外。
         valid_ids = set(inp.policies)
@@ -109,15 +121,19 @@ def compute_metrics(
 
     metrics = {
         "samples": n,
+        "valid_predictions": predicted,
         "accuracy": round(_safe_div(correct, n), 4),
         "macro_f1": round(macro_f1, 4),
         "weighted_f1": round(weighted_f1, 4),
         "per_class": prf,
         "gap_detection_recall": round(_safe_div(gap_hit, gap_gold), 4),
         "gap_false_positive_rate": round(_safe_div(false_positive, resolved_gold), 4),
-        "evidence_accuracy": round(_safe_div(evidence_exact, predicted), 4),
+        "evidence_accuracy": round(_safe_div(evidence_exact, n), 4),
         "evidence_precision": round(_safe_div(ev_tp, ev_tp + ev_fp), 4),
         "evidence_recall": round(_safe_div(ev_tp, ev_tp + ev_fn), 4),
+        "evidence_accuracy_valid_only": round(_safe_div(valid_exact, predicted), 4),
+        "evidence_precision_valid_only": round(_safe_div(valid_tp, valid_tp + valid_fp), 4),
+        "evidence_recall_valid_only": round(_safe_div(valid_tp, valid_tp + valid_fn), 4),
         "unsupported_decision_rate": round(_safe_div(unsupported, predicted), 4),
         "structured_output_validity": round(validity, 4),
         "gold_distribution": dict(Counter(g.status.value for g in golds)),

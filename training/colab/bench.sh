@@ -5,7 +5,7 @@
 #   bash bench.sh predict <tag> <model> [input] [concurrency]
 #   bash bench.sh status <tag>
 #   bash bench.sh eval <tag> <model> [input]
-set -u
+set -uo pipefail
 
 ROOT=/content/unsaid
 export PYTHONPATH="$ROOT/src"
@@ -41,7 +41,9 @@ case "${1:-}" in
       --max-model-len 4096 \
       --dtype float16 \
       --gpu-memory-utilization 0.9 \
-      --port 8000 "${@:4}" > "/content/$log" 2>&1 &
+      --port 8000 \
+      --default-chat-template-kwargs '{"enable_thinking": false}' \
+      "${@:4}" > "/content/$log" 2>&1 &
     echo "started $model -> /content/$log $*"
     ;;
   predict)
@@ -65,7 +67,7 @@ case "${1:-}" in
     tag="$2"
     lines=$(wc -l < "results/pred-$tag.jsonl" 2>/dev/null || echo 0)
     echo "rows=$lines"
-    tail -c 300 "/content/p-$tag.log" | tr '\r' '\n' | tail -3
+    tail -c 300 "/content/p-$tag.log" | tr '\r' '\n' | tail -3 || true
     ;;
   eval)
     tag="$2"
@@ -76,6 +78,8 @@ case "${1:-}" in
       --predictions "results/pred-$tag.jsonl" \
       --out "results/$tag.json" \
       --model "$model" 2>&1 | tail -40
+    status=${PIPESTATUS[0]}
+    exit "$status"
     ;;
   *)
     echo "usage: bench.sh wait|serve|predict|status|eval"

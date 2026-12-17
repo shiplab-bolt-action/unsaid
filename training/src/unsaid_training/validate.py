@@ -207,6 +207,34 @@ def validate(samples: list[Sample], *, near_dup_limit: int = 50) -> dict[str, An
     }
 
 
+def fatal_issues(report: dict[str, Any]) -> list[str]:
+    """データセットを学習・評価に使ってはいけない致命的な問題を列挙する。"""
+    issues: list[str] = []
+
+    def _count(key: str, field: str = "count") -> int:
+        section = report.get(key) or {}
+        return int(section.get(field, 0) or 0)
+
+    if int(report.get("total", 0) or 0) <= 0:
+        issues.append("no samples")
+    if _count("exact_duplicates") > 0:
+        issues.append(f"exact duplicates: {_count('exact_duplicates')}")
+    if _count("near_duplicates", "cross_split_count") > 0:
+        issues.append(f"cross-split near duplicates: {_count('near_duplicates', 'cross_split_count')}")
+    if _count("lineage_leaks") > 0:
+        issues.append(f"lineage leaks: {_count('lineage_leaks')}")
+    if _count("family_leaks") > 0:
+        issues.append(f"family leaks: {_count('family_leaks')}")
+    if _count("render_fidelity", "violations") > 0:
+        issues.append(f"render fidelity violations: {_count('render_fidelity', 'violations')}")
+    if _count("schema_invalid") > 0:
+        issues.append(f"schema invalid rows: {_count('schema_invalid')}")
+    missing_statuses = report.get("missing_statuses") or []
+    if missing_statuses:
+        issues.append(f"missing statuses: {', '.join(str(x) for x in missing_statuses)}")
+    return issues
+
+
 def write_report(report: dict[str, Any], path: Path) -> None:
     import json
 

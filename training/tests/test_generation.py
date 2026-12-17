@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections import Counter
+from copy import deepcopy
 
 from unsaid_training.build import BuildConfig, build_samples
 from unsaid_training.export import to_training_row
 from unsaid_training.prompts import build_completion, build_prompt
 from unsaid_training.schema import ModelOutput, Status
-from unsaid_training.validate import fidelity_issues, validate
+from unsaid_training.validate import fatal_issues, fidelity_issues, validate
 
 
 def _small_config(**kwargs) -> BuildConfig:
@@ -80,3 +81,25 @@ def test_mutations_change_labels():
         by_scenario.setdefault(key, set()).add(s.output.status.value)
     changed = sum(1 for v in by_scenario.values() if len(v) > 1)
     assert changed > 0
+
+
+def test_fatal_issues_flags_invalid_reports():
+    report = validate(build_samples(_small_config()))
+    assert fatal_issues(report) == []
+    for key, field in [
+        ("exact_duplicates", "count"),
+        ("near_duplicates", "cross_split_count"),
+        ("lineage_leaks", "count"),
+        ("family_leaks", "count"),
+        ("render_fidelity", "violations"),
+        ("schema_invalid", "count"),
+    ]:
+        bad = deepcopy(report)
+        bad[key][field] = 1
+        assert fatal_issues(bad), key
+    bad = deepcopy(report)
+    bad["missing_statuses"] = ["MISSING"]
+    assert fatal_issues(bad)
+    bad = deepcopy(report)
+    bad["total"] = 0
+    assert fatal_issues(bad)
