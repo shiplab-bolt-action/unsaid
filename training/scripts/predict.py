@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from unsaid_training.env import load_dotenv  # noqa: E402
 from unsaid_training.prompts import APP_SYSTEM_OPTIMIZED  # noqa: E402
+from unsaid_training.schema import ModelOutput, validate_output  # noqa: E402
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
@@ -54,11 +55,22 @@ def input_digest(row: dict) -> str:
     return _sha256_json(row)
 
 
-def config_digest(model: str, system: str, max_tokens: int, temperature: float, extra: dict | None) -> str:
-    """モデル・プロンプト・推論パラメータのハッシュ。実行条件を変えたら再利用しない。"""
+def config_digest(
+    model: str,
+    system: str,
+    max_tokens: int,
+    temperature: float,
+    extra: dict | None,
+    *,
+    base_url: str = "",
+    model_revision: str = "",
+) -> str:
+    """エンドポイント・モデル・プロンプト・推論パラメータのハッシュ。"""
     return _sha256_json(
         {
+            "base_url": base_url.rstrip("/"),
             "model": model,
+            "model_revision": model_revision,
             "system": system,
             "max_tokens": max_tokens,
             "temperature": temperature,
@@ -67,14 +79,53 @@ def config_digest(model: str, system: str, max_tokens: int, temperature: float, 
     )
 
 
-def is_reusable(record: dict, *, run_id: str, input_hash: str) -> bool:
-    """--skip-existing で再利用してよい予測か。旧形式（メタデータなし）も再利用しない。"""
+def fetch_model_revision(base_url: str, api_key: str | None, model: str) -> str:
+    """配信サーバのモデル情報から、チェックポイント差を検出するための指紋を作る。"""
+    request = urllib.request.Request(base_url.rstrip("/") + "/models")
+    if api_key:
+        request.add_header("Authorization", f"Bearer {api_key}")
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read())
+    except Exception:  # noqa: BLE001 - 取得できなければ URL と明示 revision だけで照合する
+        return ""
+    for entry in payload.get("data", []):
+        if entry.get("id") == model:
+            stable = {k: v for k, v in entry.items() if k != "created"}
+            return _sha256_json(stable)
+    return ""
+
+
+def _valid_record_output(record: dict, policies: dict[str, str] | None) -> bool:
+    if record.get("error"):
+        return False
     raw = record.get("raw")
+    if not isinstance(raw, str) or not raw.strip():
+        return False
+    text = record.get("json")
+    if not isinstance(text, str) or not text.strip():
+        text = strip_fences(raw)
+    try:
+        output = ModelOutput.model_validate_json(text)
+        if policies is not None:
+            validate_output(output, policies)
+    except Exception:  # noqa: BLE001 - 不正な出力は再利用しない
+        return False
+    return True
+
+
+def is_reusable(
+    record: dict,
+    *,
+    run_id: str,
+    input_hash: str,
+    policies: dict[str, str] | None = None,
+) -> bool:
+    """--skip-existing で再利用してよい予測か。旧形式・不正な出力も再利用しない。"""
     return (
-        isinstance(raw, str)
-        and bool(raw.strip())
-        and record.get("run_id") == run_id
+        record.get("run_id") == run_id
         and record.get("input_sha256") == input_hash
+        and _valid_record_output(record, policies)
     )
 
 
@@ -228,6 +279,11 @@ def main() -> int:
         default="",
         help='リクエストに上書きマージする JSON。例: \'{"chat_template_kwargs": {"enable_thinking": false}}\'',
     )
+    ap.add_argument(
+        "--model-revision",
+        default="",
+        help="チェックポイント等を明示的に区別する識別子（未指定なら配信サーバの /models から指紋を作る）",
+    )
     args = ap.parse_args()
 
     extra: dict | None = None
@@ -247,8 +303,10 @@ def main() -> int:
     rows = [json.loads(line) for line in args.input.read_text(encoding="utf-8").splitlines() if line]
     if args.limit:
         rows = rows[: args.limit]
-    run_id = config_digest(args.model, args.system, args.max_tokens, args.temperature, extra)
     input_hashes = {row["id"]: input_digest(row) for row in rows}
+    policies_by_id = {
+        row["id"]: (row.get("input") or {}).get("policies") for row in rows
+    }
 
     reason = check_server(args.base_url, api_key, args.model)
     if reason:
@@ -258,6 +316,16 @@ def main() -> int:
             file=sys.stderr,
         )
         return 3
+    model_revision = args.model_revision or fetch_model_revision(args.base_url, api_key, args.model)
+    run_id = config_digest(
+        args.model,
+        args.system,
+        args.max_tokens,
+        args.temperature,
+        extra,
+        base_url=args.base_url,
+        model_revision=model_revision,
+    )
 
     all_ids = [row["id"] for row in rows]
     done: dict[str, dict] = {}
@@ -270,7 +338,10 @@ def main() -> int:
             rid = record.get("id")
             # 同じ実行条件・同じ入力で成功した行だけ再利用する。失敗や旧形式は再試行する。
             if rid in input_hashes and is_reusable(
-                record, run_id=run_id, input_hash=input_hashes[rid]
+                record,
+                run_id=run_id,
+                input_hash=input_hashes[rid],
+                policies=policies_by_id.get(rid),
             ):
                 done[rid] = record
             else:

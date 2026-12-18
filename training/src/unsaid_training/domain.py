@@ -252,11 +252,13 @@ EVENT_REGISTRATION = DomainSpec(
             phrases={
                 "ja": {
                     "gt": "残席が{value}席を超える",
+                    "lt": "残席が{value}席未満",
                     "lte": "残席が{value}席以下",
                     "gte": "残席が{value}席以上",
                 },
                 "en": {
                     "gt": "more than {value} seats remaining",
+                    "lt": "fewer than {value} seats remaining",
                     "lte": "{value} or fewer seats remaining",
                     "gte": "at least {value} seats remaining",
                 },
@@ -346,10 +348,14 @@ IT_SUPPORT = DomainSpec(
             phrases={
                 "ja": {
                     "gte": "自己解決を{value}回以上試している",
+                    "gt": "自己解決の試行が{value}回を超える",
+                    "lte": "自己解決の試行が{value}回以下",
                     "lt": "自己解決の試行が{value}回未満",
                 },
                 "en": {
                     "gte": "at least {value} self-service attempts",
+                    "gt": "more than {value} self-service attempts",
+                    "lte": "at most {value} self-service attempts",
                     "lt": "fewer than {value} self-service attempts",
                 },
             },
@@ -437,8 +443,18 @@ FACILITY_BOOKING = DomainSpec(
             minimum=1,
             maximum=300,
             phrases={
-                "ja": {"lte": "参加予定者が{value}人以下", "gt": "参加予定者が{value}人を超え"},
-                "en": {"lte": "{value} or fewer attendees", "gt": "more than {value} attendees"},
+                "ja": {
+                    "lte": "参加予定者が{value}人以下",
+                    "lt": "参加予定者が{value}人未満",
+                    "gte": "参加予定者が{value}人以上",
+                    "gt": "参加予定者が{value}人を超え",
+                },
+                "en": {
+                    "lte": "{value} or fewer attendees",
+                    "lt": "fewer than {value} attendees",
+                    "gte": "{value} or more attendees",
+                    "gt": "more than {value} attendees",
+                },
             },
         ),
         FieldSpec(
@@ -487,11 +503,13 @@ SCHOOL_ATTENDANCE = DomainSpec(
             phrases={
                 "ja": {
                     "lte": "連続欠席が{value}日以内",
+                    "lt": "連続欠席が{value}日未満",
                     "gt": "連続欠席が{value}日を超える",
                     "gte": "連続欠席が{value}日以上",
                 },
                 "en": {
                     "lte": "an absence of {value} days or fewer",
+                    "lt": "an absence of fewer than {value} days",
                     "gt": "an absence of more than {value} days",
                     "gte": "an absence of at least {value} days",
                 },
@@ -570,11 +588,13 @@ CUSTOMER_SUPPORT = DomainSpec(
                 "ja": {
                     "gte": "受付から{value}時間以上経過",
                     "lte": "受付から{value}時間以内",
+                    "lt": "受付から{value}時間未満",
                     "gt": "受付から{value}時間を超える",
                 },
                 "en": {
                     "gte": "at least {value} hours since the ticket was opened",
                     "lte": "within {value} hours of the ticket",
+                    "lt": "less than {value} hours since the ticket was opened",
                     "gt": "more than {value} hours since the ticket was opened",
                 },
             },

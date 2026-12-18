@@ -50,6 +50,22 @@ def per_class_prf(golds: Iterable[Status], preds: Iterable[Status | None]) -> di
     return out
 
 
+def unsupported_decision_violations(payload: dict[str, Any], policies: dict[str, Any]) -> list[str]:
+    """バリデーション前の生出力が、入力にない根拠で判断していないか検査する。"""
+    violations: list[str] = []
+    status = payload.get("status")
+    ids = payload.get("related_policies")
+    if isinstance(ids, list):
+        unknown = [pid for pid in ids if not isinstance(pid, str) or pid not in policies]
+        if unknown:
+            violations.append("unknown_policy_id")
+    if status == "RESOLVED" and (not isinstance(ids, list) or len(ids) == 0):
+        violations.append("resolved_without_evidence")
+    if status == "CONFLICT" and (not isinstance(ids, list) or len(ids) < 2):
+        violations.append("conflict_without_two_policies")
+    return violations
+
+
 def compute_metrics(
     golds: list[ModelOutput],
     preds: list[ModelOutput | None],
@@ -57,6 +73,7 @@ def compute_metrics(
     *,
     raw_valid: list[bool] | None = None,
     latencies_ms: list[float] | None = None,
+    raw_payloads: list[dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     assert len(golds) == len(preds) == len(inputs)
     n = len(golds)
@@ -90,9 +107,8 @@ def compute_metrics(
     ev_tp = ev_fp = ev_fn = 0
     valid_exact = 0
     valid_tp = valid_fp = valid_fn = 0
-    unsupported = 0
     predicted = 0
-    for g, p, inp in zip(golds, preds, inputs, strict=True):
+    for g, p in zip(golds, preds, strict=True):
         gold_ids = set(g.related_policies)
         if p is None:
             ev_fn += len(gold_ids)
@@ -112,12 +128,26 @@ def compute_metrics(
         valid_fp += fp
         valid_fn += fn
 
-        # 根拠の捏造・欠落。MISSING / AMBIGUOUS は根拠なしもあり得るので対象外。
-        valid_ids = set(inp.policies)
-        if pred_ids - valid_ids or p.status in (Status.RESOLVED, Status.CONFLICT) and not pred_ids:
-            unsupported += 1
-
     validity = _safe_div(sum(1 for v in raw_valid if v), len(raw_valid)) if raw_valid else 1.0
+
+    if raw_payloads is None:
+        payloads: list[dict[str, Any] | None] = [
+            p.model_dump(mode="json") if p is not None else None for p in preds
+        ]
+    else:
+        assert len(raw_payloads) == n
+        payloads = raw_payloads
+    unsupported_rows = 0
+    unsupported_counts: Counter[str] = Counter()
+    post_violations = 0
+    for inp, payload, pred in zip(inputs, payloads, preds, strict=True):
+        if payload is not None:
+            violations = unsupported_decision_violations(payload, inp.policies)
+            if violations:
+                unsupported_rows += 1
+                unsupported_counts.update(violations)
+        if pred is not None and unsupported_decision_violations(pred.model_dump(mode="json"), inp.policies):
+            post_violations += 1
 
     metrics = {
         "samples": n,
@@ -134,7 +164,9 @@ def compute_metrics(
         "evidence_accuracy_valid_only": round(_safe_div(valid_exact, predicted), 4),
         "evidence_precision_valid_only": round(_safe_div(valid_tp, valid_tp + valid_fp), 4),
         "evidence_recall_valid_only": round(_safe_div(valid_tp, valid_tp + valid_fn), 4),
-        "unsupported_decision_rate": round(_safe_div(unsupported, predicted), 4),
+        "unsupported_decision_rate": round(_safe_div(unsupported_rows, n), 4),
+        "unsupported_decision_rate_post_validation": round(_safe_div(post_violations, predicted), 4),
+        "unsupported_decision_violation_counts": dict(unsupported_counts),
         "structured_output_validity": round(validity, 4),
         "gold_distribution": dict(Counter(g.status.value for g in golds)),
         "pred_distribution": dict(Counter(p.status.value for p in preds if p is not None)),

@@ -224,13 +224,31 @@ def test_predict_reuse_requires_matching_provenance() -> None:
         sys.path.pop(0)
 
     row = {"id": "x1", "instruction": "hello"}
+    valid = _valid_output_json()
     run_id = config_digest("model-a", "system-a", 512, 0.0, None)
     digest = input_digest(row)
-    record = {"id": "x1", "raw": "{}", "run_id": run_id, "input_sha256": digest}
+    record = {"id": "x1", "raw": valid, "json": valid, "run_id": run_id, "input_sha256": digest}
 
     assert is_reusable(record, run_id=run_id, input_hash=digest)
-    assert not is_reusable({**record, "raw": ""}, run_id=run_id, input_hash=digest)
-    assert not is_reusable({"id": "x1", "raw": "{}"}, run_id=run_id, input_hash=digest)
+    assert not is_reusable({**record, "raw": "not JSON", "json": None}, run_id=run_id, input_hash=digest)
+    assert not is_reusable({**record, "raw": "{}", "json": "{}"}, run_id=run_id, input_hash=digest)
+    assert not is_reusable({**record, "error": "boom"}, run_id=run_id, input_hash=digest)
+    assert not is_reusable({"id": "x1", "raw": valid}, run_id=run_id, input_hash=digest)
+    assert not is_reusable(
+        record, run_id=run_id, input_hash=digest, policies={"R2": "not R1"}
+    )
+    assert not is_reusable(
+        record, run_id=config_digest("model-a", "system-a", 512, 0.0, None, base_url="http://a/v1"),
+        input_hash=digest,
+    )
+    assert not is_reusable(
+        record,
+        run_id=config_digest("model-a", "system-a", 512, 0.0, None, model_revision="rev2"),
+        input_hash=digest,
+    )
+    assert config_digest("m", "s", 1, 0.0, None, base_url="http://a/v1") != config_digest(
+        "m", "s", 1, 0.0, None, base_url="http://b/v1"
+    )
     assert not is_reusable(
         record, run_id=config_digest("model-b", "system-a", 512, 0.0, None), input_hash=digest
     )
@@ -274,7 +292,7 @@ def test_predict_skip_existing_discards_mismatched_records(tmp_path: Path) -> No
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length", "0"))
             calls.append(json.loads(self.rfile.read(length)))
-            body = json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode()
+            body = json.dumps({"choices": [{"message": {"content": _valid_output_json()}}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -313,12 +331,16 @@ def test_predict_skip_existing_discards_mismatched_records(tmp_path: Path) -> No
         assert len(calls) == 1, "条件が不明な旧形式の予測を再利用してしまった"
         records = [json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines()]
         assert len(records) == 1
-        assert records[0]["raw"] == "{}"
+        assert records[0]["raw"] == _valid_output_json()
         assert records[0]["run_id"] and records[0]["input_sha256"]
 
         second = subprocess.run(cmd, capture_output=True, text=True, check=False)
         assert second.returncode == 0, second.stderr
         assert len(calls) == 1, "同じ条件・入力の成功済み予測を再利用しなかった"
+
+        third = subprocess.run([*cmd, "--model-revision", "rev2"], capture_output=True, text=True, check=False)
+        assert third.returncode == 0, third.stderr
+        assert len(calls) == 2, "モデルリビジョンが変わったのに旧予測を再利用してしまった"
     finally:
         server.shutdown()
         server.server_close()

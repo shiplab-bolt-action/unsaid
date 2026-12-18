@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from unsaid_training.build import BuildConfig, build_samples
 from unsaid_training.export import to_full_row, write_jsonl, write_split_files
 from unsaid_training.schema import Sample
-from unsaid_training.validate import fatal_issues, validate, write_report
+from unsaid_training.validate import dataset_digest, fatal_issues, validate, write_report
 
 
 def _balance(samples: list[Sample], max_per_class: int, seed: int) -> list[Sample]:
@@ -89,6 +89,7 @@ def main() -> int:
     write_jsonl(args.out / "sample.jsonl", (to_full_row(s) for s in samples[:20]))
 
     report = validate(samples)
+    report["dataset_sha256"] = dataset_digest(manifest)
     write_report(report, args.out / "validation_report.json")
     issues = fatal_issues(report)
 

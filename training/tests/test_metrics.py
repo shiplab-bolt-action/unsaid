@@ -94,3 +94,27 @@ def test_evidence_metrics_distinguish_all_samples_and_valid_only():
     assert m["evidence_recall_valid_only"] == 1.0
     assert m["evidence_precision"] == 1.0
     assert m["evidence_precision_valid_only"] == 1.0
+
+
+def test_unsupported_decision_rate_measures_prevalidation_violations():
+    golds = [_out(Status.RESOLVED, ["R1"]), _out(Status.RESOLVED, ["R1"]), _out(Status.RESOLVED, ["R1"])]
+    preds: list[ModelOutput | None] = [_out(Status.RESOLVED, ["R1"]), None, None]
+    inputs = [_input(["R1"]), _input(["R1"]), _input(["R1"])]
+    payloads = [
+        {"status": "RESOLVED", "related_policies": ["R1"]},
+        {"status": "RESOLVED", "related_policies": ["R9"]},
+        {"status": "RESOLVED", "related_policies": []},
+    ]
+    m = compute_metrics(
+        golds,
+        preds,
+        inputs,
+        raw_valid=[True, False, False],
+        raw_payloads=payloads,
+    )
+    assert m["unsupported_decision_rate"] == round(2 / 3, 4)
+    assert m["unsupported_decision_rate_post_validation"] == 0.0
+    assert m["unsupported_decision_violation_counts"] == {
+        "unknown_policy_id": 1,
+        "resolved_without_evidence": 1,
+    }

@@ -200,3 +200,69 @@ def test_complementary_unknown_atoms_are_correlated(policy_factory, scenario_fac
     verdict = judge(policies, scenario_factory({}))
     assert verdict.status is Status.RESOLVED
     assert verdict.decision is Decision.ALLOW
+
+
+def test_overlapping_thresholds_cover_all_missing_values(policy_factory, scenario_factory):
+    policies = [
+        policy_factory(
+            "R1",
+            conditions=Atom(field="days_since_purchase", op=Op.LTE, value=30),
+            decision=Decision.ALLOW,
+        ),
+        policy_factory(
+            "R2",
+            conditions=Atom(field="days_since_purchase", op=Op.GTE, value=20),
+            decision=Decision.ALLOW,
+        ),
+    ]
+    verdict = judge(policies, scenario_factory({}))
+    assert verdict.status is Status.RESOLVED
+    assert verdict.decision is Decision.ALLOW
+
+
+def test_missing_threshold_gap_is_missing(policy_factory, scenario_factory):
+    policies = [
+        policy_factory(
+            "R1",
+            conditions=Atom(field="days_since_purchase", op=Op.LTE, value=10),
+            decision=Decision.ALLOW,
+        ),
+        policy_factory(
+            "R2",
+            conditions=Atom(field="days_since_purchase", op=Op.GTE, value=20),
+            decision=Decision.ALLOW,
+        ),
+    ]
+    verdict = judge(policies, scenario_factory({}))
+    assert verdict.status is Status.MISSING
+
+
+def test_bool_domain_values_cover_all_missing_opened_states(policy_factory, scenario_factory):
+    policies = [
+        policy_factory(
+            "R1",
+            conditions=Atom(field="opened", op=Op.EQ, value=True),
+            decision=Decision.ALLOW,
+        ),
+        policy_factory(
+            "R2",
+            conditions=Atom(field="opened", op=Op.EQ, value=False),
+            decision=Decision.ALLOW,
+        ),
+    ]
+    verdict = judge(policies, scenario_factory({"days_since_purchase": 10}))
+    assert verdict.status is Status.RESOLVED
+    assert verdict.decision is Decision.ALLOW
+
+
+def test_domain_bounds_limit_feasible_values(policy_factory, scenario_factory):
+    policies = [
+        policy_factory(
+            "R1",
+            conditions=Atom(field="days_since_purchase", op=Op.LTE, value=200),
+            decision=Decision.ALLOW,
+        )
+    ]
+    verdict = judge(policies, scenario_factory({}))
+    assert verdict.status is Status.RESOLVED
+    assert verdict.decision is Decision.ALLOW

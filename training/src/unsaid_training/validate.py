@@ -207,30 +207,91 @@ def validate(samples: list[Sample], *, near_dup_limit: int = 50) -> dict[str, An
     }
 
 
+_REQUIRED_REPORT_KEYS = (
+    "total",
+    "by_split",
+    "by_lang",
+    "by_mutation",
+    "by_origin",
+    "exact_duplicates",
+    "near_duplicates",
+    "lineage_leaks",
+    "family_leaks",
+    "render_fidelity",
+    "schema_invalid",
+    "label_balance",
+    "missing_statuses",
+)
+
+
+def dataset_digest(manifest: dict[str, Any]) -> str:
+    """manifest の split ごとの sha256 から、データセット全体の照合用ハッシュを作る。"""
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        raise ValueError("manifest.files is missing")
+    digests: dict[str, str] = {}
+    for split in ("train", "validation", "test"):
+        info = files.get(split)
+        digest = info.get("sha256") if isinstance(info, dict) else None
+        if not isinstance(digest, str) or not digest:
+            raise ValueError(f"manifest.files.{split}.sha256 is missing")
+        digests[split] = digest
+    payload = json.dumps(digests, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
 def fatal_issues(report: dict[str, Any]) -> list[str]:
     """データセットを学習・評価に使ってはいけない致命的な問題を列挙する。"""
+    if not isinstance(report, dict):
+        return ["validation report is not an object"]
     issues: list[str] = []
+    missing = [key for key in _REQUIRED_REPORT_KEYS if key not in report]
+    if missing:
+        issues.append("missing report fields: " + ", ".join(missing))
 
-    def _count(key: str, field: str = "count") -> int:
-        section = report.get(key) or {}
-        return int(section.get(field, 0) or 0)
+    total = report.get("total")
+    if not isinstance(total, int) or isinstance(total, bool) or total <= 0:
+        issues.append("total samples must be a positive integer")
+    by_split = report.get("by_split")
+    if not isinstance(by_split, dict) or not by_split:
+        issues.append("by_split is missing or empty")
+    elif isinstance(total, int) and not isinstance(total, bool):
+        counted = 0
+        for counts in by_split.values():
+            if isinstance(counts, dict):
+                counted += sum(v for v in counts.values() if isinstance(v, int) and not isinstance(v, bool))
+        if counted != total:
+            issues.append(f"by_split counts ({counted}) do not match total ({total})")
 
-    if int(report.get("total", 0) or 0) <= 0:
-        issues.append("no samples")
-    if _count("exact_duplicates") > 0:
-        issues.append(f"exact duplicates: {_count('exact_duplicates')}")
-    if _count("near_duplicates", "cross_split_count") > 0:
-        issues.append(f"cross-split near duplicates: {_count('near_duplicates', 'cross_split_count')}")
-    if _count("lineage_leaks") > 0:
-        issues.append(f"lineage leaks: {_count('lineage_leaks')}")
-    if _count("family_leaks") > 0:
-        issues.append(f"family leaks: {_count('family_leaks')}")
-    if _count("render_fidelity", "violations") > 0:
-        issues.append(f"render fidelity violations: {_count('render_fidelity', 'violations')}")
-    if _count("schema_invalid") > 0:
-        issues.append(f"schema invalid rows: {_count('schema_invalid')}")
-    missing_statuses = report.get("missing_statuses") or []
-    if missing_statuses:
+    def _count(key: str, field: str = "count") -> int | None:
+        section = report.get(key)
+        if not isinstance(section, dict):
+            return None
+        value = section.get(field)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return None
+        return value
+
+    checks = (
+        ("exact_duplicates", "count", "exact duplicates"),
+        ("near_duplicates", "cross_split_count", "cross-split near duplicates"),
+        ("lineage_leaks", "count", "lineage leaks"),
+        ("family_leaks", "count", "family leaks"),
+        ("render_fidelity", "violations", "render fidelity violations"),
+        ("schema_invalid", "count", "schema invalid rows"),
+    )
+    for key, field_name, label in checks:
+        count = _count(key, field_name)
+        if count is None:
+            issues.append(f"{key}.{field_name} is missing or invalid")
+        elif count > 0:
+            issues.append(f"{label}: {count}")
+    if "near_duplicates" in report and _count("near_duplicates", "count") is None:
+        issues.append("near_duplicates.count is missing or invalid")
+    missing_statuses = report.get("missing_statuses")
+    if not isinstance(missing_statuses, list):
+        issues.append("missing_statuses is missing or invalid")
+    elif missing_statuses:
         issues.append(f"missing statuses: {', '.join(str(x) for x in missing_statuses)}")
     return issues
 

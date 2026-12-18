@@ -122,6 +122,10 @@ uv run python training/scripts/evaluate.py \
 Evidence Accuracy / Unsupported Decision Rate / Structured Output Validity / Latency。
 証拠（`related_policies`）の Accuracy / Precision / Recall は全件対象（無効な予測は誤り・
 recall の FN に算入）と、有効な予測だけに限定した `*_valid_only` の両方を保存します。
+`unsupported_decision_rate` はバリデーション前の生 JSON に、入力にない規則 ID / 根拠なしの
+RESOLVED / 2 件未満の CONFLICT が含まれる行の割合（分母は全件）で、内訳を
+`unsupported_decision_violation_counts` に、検証通過後の値（契約上 0）を
+`unsupported_decision_rate_post_validation` に分けて保存します。
 
 > `results/` には **実際に測った値しか置きません**。
 > AutoScientist の `best_win_rate`（プラットフォーム内部の holdout 比較）と Unsaid Bench の

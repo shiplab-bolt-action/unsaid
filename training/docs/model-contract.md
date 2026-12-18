@@ -109,7 +109,8 @@ Check exceptions and fallback procedures.
 | `manifest.json` | split ごとの件数・言語・**sha256** |
 
 `train.py launch` は `manifest.json` の sha256 と実ファイルを照合し、
-`validation_report.json` に致命的な問題（重複・リーク・忠実性違反・スキーマ不正・status 欠落）がないことを
+`validation_report.json` に必須項目と致命的な問題（重複・リーク・忠実性違反・スキーマ不正・status 欠落）がないこと、
+レポートの `dataset_sha256` が manifest の split ハッシュと一致すること、`train.csv` が空でないことを
 確認してからアップロードする。不一致や問題があれば学習を開始しない。
 
 ## 7. アプリ側で必要な処理

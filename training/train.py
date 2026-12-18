@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -12,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from unsaid_training.env import load_dotenv  # noqa: E402
-from unsaid_training.validate import fatal_issues  # noqa: E402
+from unsaid_training.validate import dataset_digest, fatal_issues  # noqa: E402
 
 MODEL = "Qwen/Qwen3.5-4B"
 
@@ -26,15 +27,37 @@ def validate_training_data(data_dir: Path = Path("training/data")) -> str:
     if not manifest_path.is_file():
         raise SystemExit("Training data manifest missing; run training-data")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    expected = json.loads(manifest_path.read_text()).get("files", {}).get("train", {}).get("sha256")
+    manifest = json.loads(manifest_path.read_text())
+    expected = manifest.get("files", {}).get("train", {}).get("sha256")
     if digest != expected:
         raise SystemExit("Training file changed since validation")
     report_path = data_dir / "validation_report.json"
     if not report_path.is_file():
         raise SystemExit("Training data validation report missing; run training-data")
-    issues = fatal_issues(json.loads(report_path.read_text()))
+    report = json.loads(report_path.read_text())
+    issues = fatal_issues(report)
     if issues:
         raise SystemExit("Training data validation failed: " + "; ".join(issues))
+    try:
+        expected_digest = dataset_digest(manifest)
+    except ValueError as exc:
+        raise SystemExit(f"Invalid dataset manifest: {exc}") from exc
+    if report.get("dataset_sha256") != expected_digest:
+        raise SystemExit("Validation report does not match dataset manifest")
+    if isinstance(manifest.get("total"), int) and report.get("total") != manifest["total"]:
+        raise SystemExit("Validation report total does not match manifest")
+
+    with path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != ["instruction", "response"]:
+            raise SystemExit("Training CSV header must be instruction,response")
+        rows = 0
+        for row in reader:
+            if not (row.get("instruction") or "").strip() or not (row.get("response") or "").strip():
+                raise SystemExit("Training CSV contains an empty row")
+            rows += 1
+    if rows == 0:
+        raise SystemExit("Training data is empty")
     return digest
 
 

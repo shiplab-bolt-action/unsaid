@@ -131,6 +131,34 @@ def value_text(domain: DomainSpec, field: FieldSpec, value: Any, lang: str) -> s
     return field.value_labels[lang].get(str(value), str(value))
 
 
+_OP_SYMBOL: dict[Op, str] = {
+    Op.EQ: "=",
+    Op.NE: "≠",
+    Op.LT: "<",
+    Op.LTE: "≤",
+    Op.GT: ">",
+    Op.GTE: "≥",
+    Op.IN: "∈",
+    Op.NOT_IN: "∉",
+}
+
+
+def symbolic_atom(domain: DomainSpec, field: FieldSpec, atom: Atom, lang: str) -> str:
+    """テンプレートが無い演算子も意味を失わない記号表記にフォールバックする。"""
+    label = field.label[lang]
+    if atom.op is Op.EXISTS:
+        return f"{label}が存在する" if lang == "ja" else f"{label} exists"
+    if atom.op is Op.NOT_EXISTS:
+        return f"{label}が存在しない" if lang == "ja" else f"{label} does not exist"
+    if atom.op in (Op.IN, Op.NOT_IN):
+        assert isinstance(atom.value, list)
+        joiner = ", " if lang == "en" else "、"
+        rendered = joiner.join(value_text(domain, field, v, lang) for v in atom.value)
+        return f"{label} {_OP_SYMBOL[atom.op]} {{{rendered}}}"
+    value_label = value_text(domain, field, atom.value, lang) if field.type == "enum" else _fmt(atom.value)
+    return f"{label} {_OP_SYMBOL[atom.op]} {value_label}"
+
+
 def atom_phrase(domain: DomainSpec, atom: Atom, lang: str) -> str:
     field = domain.field(atom.field)
     templates = field.phrases[lang]
@@ -141,9 +169,9 @@ def atom_phrase(domain: DomainSpec, atom: Atom, lang: str) -> str:
         else atom.op.value
     )
 
-    template = templates.get(key) or templates.get("eq")
-    if template is None:  # pragma: no cover - 設定漏れ時のみ
-        return f"{field.label[lang]}={_fmt(atom.value)}"
+    template = templates.get(key)
+    if template is None:
+        return symbolic_atom(domain, field, atom, lang)
 
     if atom.op in (Op.IN, Op.NOT_IN):
         assert isinstance(atom.value, list)

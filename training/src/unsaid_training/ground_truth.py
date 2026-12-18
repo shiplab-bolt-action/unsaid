@@ -17,11 +17,13 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import product
 from typing import Any
 
+from .domain import FieldSpec, get_domain
 from .schema import (
     AllOf,
     AnyOf,
@@ -164,23 +166,111 @@ def _vague_key(cond: Vague) -> AtomKey:
     return ("vague", cond.term, cond.field or "", "")
 
 
-def _collect_unknown_keys(cond: Any, values: dict[str, Any], out: set[AtomKey]) -> None:
+def _collect_unknown_predicates(
+    cond: Any,
+    values: dict[str, Any],
+    atoms: dict[AtomKey, tuple[Atom, bool]],
+    vague: set[AtomKey],
+) -> None:
     if isinstance(cond, Atom):
         if eval_condition(cond, values).value is UNKNOWN:
-            key, _ = _atom_key_parts(cond)
-            out.add(key)
+            key, negated = _atom_key_parts(cond)
+            atoms.setdefault(key, (cond, negated))
         return
     if isinstance(cond, Vague):
-        out.add(_vague_key(cond))
+        vague.add(_vague_key(cond))
         return
     if isinstance(cond, (AllOf, AnyOf)):
         for c in cond.conditions:
-            _collect_unknown_keys(c, values, out)
+            _collect_unknown_predicates(c, values, atoms, vague)
         return
     if isinstance(cond, NotCond):
-        _collect_unknown_keys(cond.condition, values, out)
+        _collect_unknown_predicates(cond.condition, values, atoms, vague)
         return
     raise TypeError(f"unknown condition node: {type(cond)!r}")
+
+
+def _candidate_values(field: str, spec: FieldSpec | None, atoms: list[tuple[Atom, AtomKey, bool]]) -> list[Any]:
+    """属性の取り得る値から、比較条件の真偽を網羅する候補を作る。"""
+    if spec is not None:
+        if spec.type == "bool":
+            return [True, False]
+        if spec.type == "enum":
+            assert spec.values is not None
+            return list(spec.values)
+        raw: set[int] = set()
+        if spec.minimum is not None:
+            raw.add(spec.minimum)
+        if spec.maximum is not None:
+            raw.add(spec.maximum)
+        for atom, _, _ in atoms:
+            items = atom.value if isinstance(atom.value, list) else [atom.value]
+            for item in items:
+                if isinstance(item, int) and not isinstance(item, bool):
+                    raw.update((item - 1, item, item + 1))
+        if spec.minimum is not None and spec.maximum is not None:
+            raw = {v for v in raw if spec.minimum <= v <= spec.maximum}
+            if not raw:
+                raw.update((spec.minimum, spec.maximum))
+        return sorted(raw) if raw else [spec.minimum or 0]
+
+    raw_values: list[Any] = []
+    for atom, _, _ in atoms:
+        raw_values.extend(atom.value if isinstance(atom.value, list) else [atom.value])
+    bools = [v for v in raw_values if isinstance(v, bool)]
+    if bools:
+        return [True, False]
+    nums = [v for v in raw_values if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if nums:
+        candidates: set[int | float] = set()
+        for value in nums:
+            candidates.update((value - 1, value, value + 1))
+        return sorted(candidates)
+    unique: list[Any] = []
+    for value in raw_values:
+        if value not in unique:
+            unique.append(value)
+    return unique or [None]
+
+
+def _field_specs(relevant: list[Policy], scenario: Scenario) -> dict[str, FieldSpec]:
+    specs: dict[str, FieldSpec] = {}
+    for key in {p.domain for p in relevant} | {scenario.domain}:
+        try:
+            domain = get_domain(key)
+        except KeyError:
+            continue
+        for field in domain.fields:
+            specs.setdefault(field.name, field)
+    return specs
+
+
+def _field_assignments(
+    field: str,
+    spec: FieldSpec | None,
+    atoms: list[tuple[Atom, AtomKey, bool]],
+    values: dict[str, Any],
+) -> list[dict[AtomKey, bool]]:
+    candidates = _candidate_values(field, spec, atoms)
+    possible: set[tuple[tuple[AtomKey, bool], ...]] = set()
+    for candidate in candidates:
+        probe = dict(values)
+        probe[field] = candidate
+        assignment: dict[AtomKey, bool] = {}
+        consistent = True
+        for atom, key, negated in atoms:
+            result = eval_condition(atom, probe).value
+            if result is UNKNOWN:
+                consistent = False
+                break
+            assignment[key] = bool(result) != negated
+        if consistent:
+            possible.add(tuple(sorted(assignment.items())))
+    if not possible:
+        keys = [key for _, key, _ in atoms]
+        for flags in product([False, True], repeat=len(keys)):
+            possible.add(tuple(sorted(zip(keys, flags, strict=True))))
+    return [dict(items) for items in sorted(possible)]
 
 
 def _eval_with_assignment(cond: Any, values: dict[str, Any], assignment: dict[AtomKey, bool]) -> bool:
@@ -267,23 +357,39 @@ def judge(policies: list[Policy], scenario: Scenario) -> Verdict:
     evals = [(p, rule_applicability(p, scenario.values)) for p in relevant]
     unknown = [(p, e) for p, e in evals if e.value is None]
 
-    # 不明な原子条件（同じ条件・その否定は同じキー）に真偽を割り当てて、
-    # 優先順位を含めた結論が変わるかを全解釈で列挙する。
-    keys: set[AtomKey] = set()
+    # 不明な属性については、ドメインの取り得る値から実際に成立し得る
+    # 条件の組み合わせだけを列挙する。曖昧表現は独立した真偽で扱う。
+    unknown_atoms: dict[AtomKey, tuple[Atom, bool]] = {}
+    vague_keys: set[AtomKey] = set()
     for p in relevant:
-        _collect_unknown_keys(p.conditions, scenario.values, keys)
+        _collect_unknown_predicates(p.conditions, scenario.values, unknown_atoms, vague_keys)
         for exc in p.exceptions:
-            _collect_unknown_keys(exc, scenario.values, keys)
-    ordered_keys = sorted(keys)
+            _collect_unknown_predicates(exc, scenario.values, unknown_atoms, vague_keys)
+
+    specs = _field_specs(relevant, scenario)
+    atoms_by_field: dict[str, list[tuple[Atom, AtomKey, bool]]] = defaultdict(list)
+    for key in sorted(unknown_atoms):
+        atom, negated = unknown_atoms[key]
+        atoms_by_field[key[1]].append((atom, key, negated))
+
+    field_options: list[list[dict[AtomKey, bool]]] = []
+    for field in sorted(atoms_by_field):
+        field_options.append(
+            _field_assignments(field, specs.get(field), atoms_by_field[field], scenario.values)
+        )
+    ordered_vague = sorted(vague_keys)
+    field_choices = product(*field_options) if field_options else [()]
 
     outcomes: dict[Any, list[Policy]] = {}
-    if len(ordered_keys) > 12:  # pragma: no cover - 生成器では起こらない
-        assignment = {key: True for key in ordered_keys}
-        active = [p for p in relevant if _applicable_with_assignment(p, scenario.values, assignment)]
-        outcomes[_resolve(active)] = active
-    else:
-        for flags in product([False, True], repeat=len(ordered_keys)):
-            assignment = dict(zip(ordered_keys, flags, strict=True))
+    for field_choice in field_choices:
+        base_assignment: dict[AtomKey, bool] = {}
+        for part in field_choice:
+            base_assignment.update(part)
+        for vague_flags in product([False, True], repeat=len(ordered_vague)):
+            assignment = {
+                **base_assignment,
+                **dict(zip(ordered_vague, vague_flags, strict=True)),
+            }
             active = [p for p in relevant if _applicable_with_assignment(p, scenario.values, assignment)]
             outcomes.setdefault(_resolve(active), active)
 

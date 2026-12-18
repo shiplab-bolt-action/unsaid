@@ -42,6 +42,7 @@ def main() -> int:
     valid: list[bool] = []
     latencies: list[float] = []
     errors: list[str] = []
+    raw_payloads: list[dict | None] = []
 
     for row in gold_rows:
         gold = ModelOutput.model_validate(row["output"])
@@ -51,6 +52,7 @@ def main() -> int:
         pred: ModelOutput | None = None
         ok = False
         error: str | None = None
+        payload: dict | None = None
         if pred_row is None:
             error = "no prediction"
         elif pred_row.get("error"):
@@ -63,6 +65,12 @@ def main() -> int:
             ):
                 error = "empty prediction"
             else:
+                try:
+                    parsed = json.loads(raw_json)
+                    if isinstance(parsed, dict):
+                        payload = parsed
+                except json.JSONDecodeError:
+                    pass
                 try:
                     pred = ModelOutput.model_validate_json(raw_json)
                     validate_output(pred, inp.policies)
@@ -77,6 +85,7 @@ def main() -> int:
         inputs.append(inp)
         preds.append(pred)
         valid.append(ok)
+        raw_payloads.append(payload)
         if pred_row and "latency_ms" in pred_row:
             latencies.append(float(pred_row["latency_ms"]))
 
@@ -101,6 +110,7 @@ def main() -> int:
         inputs,
         raw_valid=valid,
         latencies_ms=latencies or None,
+        raw_payloads=raw_payloads,
     )
     metrics["model"] = args.model
     metrics["predictions_file"] = str(args.predictions)

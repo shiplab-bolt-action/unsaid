@@ -10,7 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from unsaid_training.validate import dataset_digest
+
 TRAIN = Path(__file__).resolve().parents[1] / "train.py"
+VALID_ROW = 'instruction,response\n"{""action"": ""return""}","{""status"": ""OUT_OF_SCOPE""}"\n'
 
 
 def _load_train():
@@ -21,31 +24,54 @@ def _load_train():
     return module
 
 
-def _write_dataset(data_dir: Path, report: dict | None) -> str:
+def _clean_report() -> dict:
+    return {
+        "total": 1,
+        "by_split": {"train": {"OUT_OF_SCOPE": 1}},
+        "by_lang": {"en": 1},
+        "by_mutation": {"base": 1},
+        "by_origin": {"bva": 1},
+        "exact_duplicates": {"count": 0},
+        "near_duplicates": {"count": 0, "cross_split_count": 0},
+        "lineage_leaks": {"count": 0},
+        "family_leaks": {"count": 0},
+        "render_fidelity": {"violations": 0},
+        "schema_invalid": {"count": 0},
+        "label_balance": {"train": {"OUT_OF_SCOPE": 1.0}},
+        "missing_statuses": [],
+    }
+
+
+def _write_dataset(
+    data_dir: Path,
+    report: dict | None,
+    *,
+    csv_text: str = VALID_ROW,
+    attach_hash: bool = True,
+) -> str:
     train_csv = data_dir / "train.csv"
-    train_csv.write_text("instruction,response\n", encoding="utf-8")
+    train_csv.write_text(csv_text, encoding="utf-8")
     digest = hashlib.sha256(train_csv.read_bytes()).hexdigest()
-    (data_dir / "manifest.json").write_text(
-        json.dumps({"files": {"train": {"sha256": digest}}}), encoding="utf-8"
-    )
+    manifest = {
+        "total": 1,
+        "files": {
+            "train": {"sha256": digest},
+            "validation": {"sha256": "1" * 64},
+            "test": {"sha256": "2" * 64},
+        },
+    }
+    (data_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     if report is not None:
-        (data_dir / "validation_report.json").write_text(json.dumps(report), encoding="utf-8")
+        payload = dict(report)
+        if attach_hash:
+            payload.setdefault("dataset_sha256", dataset_digest(manifest))
+        (data_dir / "validation_report.json").write_text(json.dumps(payload), encoding="utf-8")
     return digest
 
 
 def test_validate_training_data_accepts_clean_report(tmp_path: Path) -> None:
     module = _load_train()
-    report = {
-        "total": 1,
-        "exact_duplicates": {"count": 0},
-        "near_duplicates": {"cross_split_count": 0},
-        "lineage_leaks": {"count": 0},
-        "family_leaks": {"count": 0},
-        "render_fidelity": {"violations": 0},
-        "schema_invalid": {"count": 0},
-        "missing_statuses": [],
-    }
-    digest = _write_dataset(tmp_path, report)
+    digest = _write_dataset(tmp_path, _clean_report())
     assert module.validate_training_data(tmp_path) == digest
 
 
@@ -55,18 +81,34 @@ def test_validate_training_data_rejects_missing_or_fatal_report(tmp_path: Path) 
     with pytest.raises(SystemExit, match="validation report missing"):
         module.validate_training_data(tmp_path)
 
-    bad = {
-        "total": 1,
-        "exact_duplicates": {"count": 0},
-        "near_duplicates": {"cross_split_count": 1},
-        "lineage_leaks": {"count": 0},
-        "family_leaks": {"count": 0},
-        "render_fidelity": {"violations": 0},
-        "schema_invalid": {"count": 0},
-        "missing_statuses": [],
-    }
+    bad = _clean_report()
+    bad["near_duplicates"]["cross_split_count"] = 1
     _write_dataset(tmp_path, bad)
     with pytest.raises(SystemExit, match="validation failed"):
+        module.validate_training_data(tmp_path)
+
+
+def test_validate_training_data_rejects_incomplete_or_stale_report(tmp_path: Path) -> None:
+    module = _load_train()
+    _write_dataset(tmp_path, {"total": 1}, attach_hash=False)
+    with pytest.raises(SystemExit, match="validation failed"):
+        module.validate_training_data(tmp_path)
+
+    stale = _clean_report()
+    stale["dataset_sha256"] = "wrong"
+    _write_dataset(tmp_path, stale, attach_hash=False)
+    with pytest.raises(SystemExit, match="does not match dataset manifest"):
+        module.validate_training_data(tmp_path)
+
+
+def test_validate_training_data_rejects_empty_csv(tmp_path: Path) -> None:
+    module = _load_train()
+    _write_dataset(tmp_path, _clean_report(), csv_text="instruction,response\n")
+    with pytest.raises(SystemExit, match="Training data is empty"):
+        module.validate_training_data(tmp_path)
+
+    _write_dataset(tmp_path, _clean_report(), csv_text="instruction,response\n,\n")
+    with pytest.raises(SystemExit, match="empty row"):
         module.validate_training_data(tmp_path)
 
 
