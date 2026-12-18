@@ -380,7 +380,9 @@ def judge(policies: list[Policy], scenario: Scenario) -> Verdict:
     ordered_vague = sorted(vague_keys)
     field_choices = product(*field_options) if field_options else [()]
 
-    outcomes: dict[Any, list[Policy]] = {}
+    # 同じ判定になる解釈が複数ある場合は、最上位として根拠になり得る
+    # ポリシー ID の和集合を related とする（最初の充足例に依存させない）。
+    outcomes: dict[Any, set[str]] = {}
     for field_choice in field_choices:
         base_assignment: dict[AtomKey, bool] = {}
         for part in field_choice:
@@ -391,28 +393,29 @@ def judge(policies: list[Policy], scenario: Scenario) -> Verdict:
                 **dict(zip(ordered_vague, vague_flags, strict=True)),
             }
             active = [p for p in relevant if _applicable_with_assignment(p, scenario.values, assignment)]
-            outcomes.setdefault(_resolve(active), active)
+            outcome = _resolve(active)
+            related_ids = outcomes.setdefault(outcome, set())
+            if outcome is not NONE:
+                top = max(p.priority for p in active)
+                related_ids.update(p.id for p in active if p.priority == top)
 
     if len(outcomes) == 1:
-        key, active = next(iter(outcomes.items()))
+        key, related_ids = next(iter(outcomes.items()))
         if key is CONFLICT:
-            top = max(p.priority for p in active)
-            ids = tuple(sorted(p.id for p in active if p.priority == top))
             return Verdict(
                 status=Status.CONFLICT,
                 decision=None,
                 category="conflicting_rules",
-                related=ids,
+                related=tuple(sorted(related_ids)),
                 reason="same_priority_conflicting_decisions",
             )
         if key is NONE:
             return _undefined_case(relevant, scenario)
-        top = max(p.priority for p in active)
         return Verdict(
             status=Status.RESOLVED,
             decision=key,
             category=None,
-            related=tuple(sorted(p.id for p in active if p.priority == top)),
+            related=tuple(sorted(related_ids)),
             reason="covered_by_policy" if not unknown else "same_decision_under_all_interpretations",
         )
 

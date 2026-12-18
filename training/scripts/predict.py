@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -36,6 +35,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from unsaid_training.env import load_dotenv  # noqa: E402
 from unsaid_training.prompts import APP_SYSTEM_OPTIMIZED  # noqa: E402
+from unsaid_training.provenance import (  # noqa: E402, F401 - config_digest はテスト・互換用に再公開
+    config_digest,
+    config_payload,
+    input_digest,
+    sha256_json,
+)
 from unsaid_training.schema import ModelOutput, validate_output  # noqa: E402
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
@@ -43,40 +48,6 @@ _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
 def strip_fences(text: str) -> str:
     return _FENCE.sub("", text).strip()
-
-
-def _sha256_json(value: object) -> str:
-    payload = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
-    return hashlib.sha256(payload).hexdigest()
-
-
-def input_digest(row: dict) -> str:
-    """入力行そのもののハッシュ。データセットを変更したら再利用しない。"""
-    return _sha256_json(row)
-
-
-def config_digest(
-    model: str,
-    system: str,
-    max_tokens: int,
-    temperature: float,
-    extra: dict | None,
-    *,
-    base_url: str = "",
-    model_revision: str = "",
-) -> str:
-    """エンドポイント・モデル・プロンプト・推論パラメータのハッシュ。"""
-    return _sha256_json(
-        {
-            "base_url": base_url.rstrip("/"),
-            "model": model,
-            "model_revision": model_revision,
-            "system": system,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-            "extra": extra or {},
-        }
-    )
 
 
 def fetch_model_revision(base_url: str, api_key: str | None, model: str) -> str:
@@ -92,7 +63,7 @@ def fetch_model_revision(base_url: str, api_key: str | None, model: str) -> str:
     for entry in payload.get("data", []):
         if entry.get("id") == model:
             stable = {k: v for k, v in entry.items() if k != "created"}
-            return _sha256_json(stable)
+            return sha256_json(stable)
     return ""
 
 
@@ -317,7 +288,7 @@ def main() -> int:
         )
         return 3
     model_revision = args.model_revision or fetch_model_revision(args.base_url, api_key, args.model)
-    run_id = config_digest(
+    run_config = config_payload(
         args.model,
         args.system,
         args.max_tokens,
@@ -326,6 +297,7 @@ def main() -> int:
         base_url=args.base_url,
         model_revision=model_revision,
     )
+    run_id = sha256_json(run_config)
 
     all_ids = [row["id"] for row in rows]
     done: dict[str, dict] = {}
@@ -384,6 +356,7 @@ def main() -> int:
             record = future.result()
             record["run_id"] = run_id
             record["input_sha256"] = input_hashes[record["id"]]
+            record["run_config"] = run_config
             merged[record["id"]] = record
             if i % 100 == 0 or i == len(futures):
                 flush()

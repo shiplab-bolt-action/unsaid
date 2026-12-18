@@ -218,6 +218,29 @@ def test_overlapping_thresholds_cover_all_missing_values(policy_factory, scenari
     verdict = judge(policies, scenario_factory({}))
     assert verdict.status is Status.RESOLVED
     assert verdict.decision is Decision.ALLOW
+    assert verdict.related == ("R1", "R2")
+
+
+def test_related_policies_union_across_priorities(policy_factory, scenario_factory):
+    policies = [
+        policy_factory(
+            "R1",
+            conditions=Atom(field="days_since_purchase", op=Op.LTE, value=30),
+            decision=Decision.ALLOW,
+            priority=100,
+        ),
+        policy_factory(
+            "R2",
+            conditions=Atom(field="days_since_purchase", op=Op.GTE, value=20),
+            decision=Decision.ALLOW,
+            priority=110,
+        ),
+    ]
+    verdict = judge(policies, scenario_factory({}))
+    assert verdict.status is Status.RESOLVED
+    assert verdict.decision is Decision.ALLOW
+    # 日数によって R1 だけが最上位のことも、R2 が最上位のこともある。
+    assert verdict.related == ("R1", "R2")
 
 
 def test_missing_threshold_gap_is_missing(policy_factory, scenario_factory):

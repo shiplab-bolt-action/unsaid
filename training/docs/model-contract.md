@@ -79,6 +79,11 @@
 - `RESOLVED` は 1 件以上、`CONFLICT` は 2 件以上の ID を持つ。
 - `clarification_question` は `MISSING` / `CONFLICT` / `AMBIGUOUS` のときだけ非空。
 
+正解ラベルの `related_policies` は、不明な属性がある場合でも判定が一意に決まるとき、
+取り得る属性値すべての解釈で最上位（判定の根拠）になり得る規則 ID の和集合とする。
+評価時は予測レコードの `input_sha256`（正解ラベルを除く入力のハッシュ）・`model`・
+`run_id`・`run_config` を正解データと照合し、不一致なら結果を保存しない。
+
 ## 5. システムプロンプト
 
 推論時にアプリが付ける。学習データの `instruction` には**含めない**（アプリの
