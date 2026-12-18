@@ -47,17 +47,39 @@ def validate_training_data(data_dir: Path = Path("training/data")) -> str:
     if isinstance(manifest.get("total"), int) and report.get("total") != manifest["total"]:
         raise SystemExit("Validation report total does not match manifest")
 
-    with path.open(newline="", encoding="utf-8") as handle:
-        reader = csv.DictReader(handle)
-        if reader.fieldnames != ["instruction", "response"]:
-            raise SystemExit("Training CSV header must be instruction,response")
-        rows = 0
-        for row in reader:
-            if not (row.get("instruction") or "").strip() or not (row.get("response") or "").strip():
-                raise SystemExit("Training CSV contains an empty row")
-            rows += 1
-    if rows == 0:
-        raise SystemExit("Training data is empty")
+    row_counts: dict[str, int] = {}
+    for split in ("train", "validation", "test"):
+        split_path = data_dir / f"{split}.csv"
+        split_expected = manifest.get("files", {}).get(split, {}).get("sha256")
+        if not split_path.is_file():
+            raise SystemExit(f"{split}.csv not found")
+        split_digest = hashlib.sha256(split_path.read_bytes()).hexdigest()
+        if split_digest != split_expected:
+            raise SystemExit(f"{split}.csv changed since validation")
+        with split_path.open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            if reader.fieldnames != ["instruction", "response"]:
+                raise SystemExit(f"{split}.csv header must be instruction,response")
+            count = 0
+            for row in reader:
+                if not (row.get("instruction") or "").strip() or not (row.get("response") or "").strip():
+                    raise SystemExit(f"{split}.csv contains an empty row")
+                count += 1
+        if count == 0:
+            raise SystemExit("Training data is empty" if split == "train" else f"{split}.csv is empty")
+        row_counts[split] = count
+
+    splits = manifest.get("splits")
+    if isinstance(splits, dict):
+        for split, counts in splits.items():
+            if not isinstance(counts, dict):
+                raise SystemExit(f"Invalid manifest splits for {split}")
+            expected_count = sum(v for v in counts.values() if isinstance(v, int) and not isinstance(v, bool))
+            if split in row_counts and row_counts[split] != expected_count:
+                raise SystemExit(f"Manifest {split} count does not match {split}.csv")
+        manifest_total = sum(row_counts.values())
+        if isinstance(manifest.get("total"), int) and manifest["total"] != manifest_total:
+            raise SystemExit("Manifest total does not match split row counts")
     return digest
 
 

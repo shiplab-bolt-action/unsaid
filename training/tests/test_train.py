@@ -49,17 +49,13 @@ def _write_dataset(
     csv_text: str = VALID_ROW,
     attach_hash: bool = True,
 ) -> str:
-    train_csv = data_dir / "train.csv"
-    train_csv.write_text(csv_text, encoding="utf-8")
-    digest = hashlib.sha256(train_csv.read_bytes()).hexdigest()
-    manifest = {
-        "total": 1,
-        "files": {
-            "train": {"sha256": digest},
-            "validation": {"sha256": "1" * 64},
-            "test": {"sha256": "2" * 64},
-        },
-    }
+    files = {}
+    for split in ("train", "validation", "test"):
+        split_csv = data_dir / f"{split}.csv"
+        split_csv.write_text(csv_text if split == "train" else VALID_ROW, encoding="utf-8")
+        files[split] = {"sha256": hashlib.sha256(split_csv.read_bytes()).hexdigest()}
+    digest = files["train"]["sha256"]
+    manifest = {"total": 1, "files": files}
     (data_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     if report is not None:
         payload = dict(report)

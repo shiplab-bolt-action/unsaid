@@ -299,15 +299,32 @@ def test_predict_reuse_requires_matching_provenance() -> None:
 
     row = {"id": "x1", "instruction": "hello"}
     valid = _valid_output_json()
+    run_config = config_payload("model-a", "system-a", 512, 0.0, None)
     run_id = config_digest("model-a", "system-a", 512, 0.0, None)
+    assert sha256_json(run_config) == run_id
     digest = input_digest(row)
-    record = {"id": "x1", "raw": valid, "json": valid, "run_id": run_id, "input_sha256": digest}
+    record = {
+        "id": "x1",
+        "model": "model-a",
+        "raw": valid,
+        "json": valid,
+        "run_id": run_id,
+        "input_sha256": digest,
+        "run_config": run_config,
+    }
 
     assert is_reusable(record, run_id=run_id, input_hash=digest)
     assert not is_reusable({**record, "raw": "not JSON", "json": None}, run_id=run_id, input_hash=digest)
     assert not is_reusable({**record, "raw": "{}", "json": "{}"}, run_id=run_id, input_hash=digest)
     assert not is_reusable({**record, "error": "boom"}, run_id=run_id, input_hash=digest)
     assert not is_reusable({"id": "x1", "raw": valid}, run_id=run_id, input_hash=digest)
+    assert not is_reusable({k: v for k, v in record.items() if k != "run_config"}, run_id=run_id, input_hash=digest)
+    assert not is_reusable({**record, "model": "model-b"}, run_id=run_id, input_hash=digest)
+    assert not is_reusable(
+        {**record, "run_config": config_payload("model-b", "system-a", 512, 0.0, None)},
+        run_id=run_id,
+        input_hash=digest,
+    )
     assert not is_reusable(
         record, run_id=run_id, input_hash=digest, policies={"R2": "not R1"}
     )

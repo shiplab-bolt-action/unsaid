@@ -4,7 +4,7 @@
 #   bash bench.sh serve <model> <logname>  # vLLM を起動（既存は kill）
 #   bash bench.sh predict <tag> <model> [input] [concurrency]
 #   bash bench.sh status <tag>
-#   bash bench.sh eval <tag> <model> [input]
+#   bash bench.sh eval <tag> <model> [input] [label]
 set -uo pipefail
 
 ROOT=/content/unsaid
@@ -73,11 +73,12 @@ case "${1:-}" in
     tag="$2"
     model="$3"
     input="${4:-data/test.sub600.jsonl}"
+    label="${5:-$model}"
     python scripts/evaluate.py \
       --gold "$input" \
       --predictions "results/pred-$tag.jsonl" \
       --out "results/$tag.json" \
-      --model "$model" 2>&1 | tail -40
+      --model "$model" --label "$label" 2>&1 | tail -40
     status=${PIPESTATUS[0]}
     exit "$status"
     ;;

@@ -111,12 +111,18 @@ uv run python training/scripts/evaluate.py \
     --gold training/data/test.full.jsonl \
     --predictions training/results/pred-base.jsonl \
     --out training/results/baseline.json \
-    --model "Qwen3.5-4B (base)"
+    --model Qwen/Qwen3.5-4B --label "Qwen3.5-4B (base)"
 ```
 
 > Qwen3.5-4B は既定で thinking が有効で、600 件中 600 件が JSON を出す前に `max_tokens` に
 > 達しました。`--extra-body` で thinking を切るのが必須です。T4 実測の比較は
 > [results/README.md](results/README.md)。
+
+`predict.py` は予測レコードに実行構成（`run_config` / `run_id`）と正解ラベルを除く入力の
+ハッシュ（`input_sha256`）を記録します。`evaluate.py` は正解データの入力ハッシュ、
+`--model`、`run_config`、ファイル全体の単一 run を照合し、不一致（来歴なしの旧形式を含む）が
+あれば結果を書かず終了コード 3 にします。正解ラベルだけの変更は入力ハッシュを変えないため
+再採点できます。
 
 指標: Accuracy / Macro-F1 / Precision / Recall / Gap Detection Recall / False Positive Rate /
 Evidence Accuracy / Unsupported Decision Rate / Structured Output Validity / Latency。

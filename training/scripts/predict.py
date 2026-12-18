@@ -93,11 +93,14 @@ def is_reusable(
     policies: dict[str, str] | None = None,
 ) -> bool:
     """--skip-existing で再利用してよい予測か。旧形式・不正な出力も再利用しない。"""
-    return (
-        record.get("run_id") == run_id
-        and record.get("input_sha256") == input_hash
-        and _valid_record_output(record, policies)
-    )
+    if record.get("run_id") != run_id or record.get("input_sha256") != input_hash:
+        return False
+    run_config = record.get("run_config")
+    if not isinstance(run_config, dict) or sha256_json(run_config) != run_id:
+        return False
+    if record.get("model") != run_config.get("model"):
+        return False
+    return _valid_record_output(record, policies)
 
 
 def build_body(
