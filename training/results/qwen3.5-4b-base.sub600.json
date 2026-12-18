@@ -1,32 +1,32 @@
 {
   "samples": 600,
-  "valid_predictions": 571,
-  "accuracy": 0.24,
-  "macro_f1": 0.1784,
-  "weighted_f1": 0.2572,
+  "valid_predictions": 578,
+  "accuracy": 0.2467,
+  "macro_f1": 0.1853,
+  "weighted_f1": 0.2616,
   "per_class": {
     "RESOLVED": {
-      "precision": 0.6199,
-      "recall": 0.3841,
-      "f1": 0.4743,
+      "precision": 0.6294,
+      "recall": 0.3877,
+      "f1": 0.4798,
       "support": 276
     },
     "MISSING": {
-      "precision": 0.3333,
+      "precision": 0.3125,
       "recall": 0.0281,
-      "f1": 0.0518,
+      "f1": 0.0515,
       "support": 178
     },
     "CONFLICT": {
-      "precision": 0.2222,
-      "recall": 0.2857,
-      "f1": 0.25,
+      "precision": 0.2333,
+      "recall": 0.3333,
+      "f1": 0.2745,
       "support": 42
     },
     "AMBIGUOUS": {
-      "precision": 0.0634,
-      "recall": 0.6562,
-      "f1": 0.1157,
+      "precision": 0.0663,
+      "recall": 0.6875,
+      "f1": 0.1209,
       "support": 32
     },
     "OUT_OF_SCOPE": {
@@ -36,16 +36,18 @@
       "support": 72
     }
   },
-  "gap_detection_recall": 0.7183,
-  "gap_false_positive_rate": 0.5507,
-  "evidence_accuracy": 0.155,
-  "evidence_precision": 0.4047,
-  "evidence_recall": 0.9288,
-  "evidence_accuracy_valid_only": 0.1629,
-  "evidence_precision_valid_only": 0.4047,
-  "evidence_recall_valid_only": 0.9763,
+  "gap_detection_recall": 0.7341,
+  "gap_false_positive_rate": 0.5652,
+  "evidence_accuracy": 0.1567,
+  "evidence_precision": 0.4055,
+  "evidence_recall": 0.9427,
+  "evidence_accuracy_valid_only": 0.1626,
+  "evidence_precision_valid_only": 0.4055,
+  "evidence_recall_valid_only": 0.9801,
   "unsupported_decision_rate": 0.0,
-  "structured_output_validity": 0.9517,
+  "unsupported_decision_rate_post_validation": 0.0,
+  "unsupported_decision_violation_counts": {},
+  "structured_output_validity": 0.9633,
   "gold_distribution": {
     "RESOLVED": 276,
     "OUT_OF_SCOPE": 72,
@@ -54,32 +56,32 @@
     "AMBIGUOUS": 32
   },
   "pred_distribution": {
-    "CONFLICT": 54,
-    "AMBIGUOUS": 331,
-    "RESOLVED": 171,
-    "MISSING": 15
+    "CONFLICT": 60,
+    "AMBIGUOUS": 332,
+    "RESOLVED": 170,
+    "MISSING": 16
   },
   "latency_ms": {
-    "mean": 35149.01,
-    "p50": 34197.9,
-    "p95": 47744.9
+    "mean": 37255.35,
+    "p50": 36390.6,
+    "p95": 50007.1
   },
-  "model": "Qwen3.5-4B (base)",
+  "model": "base",
   "predictions_file": "results/pred-base600.jsonl",
   "parse_errors": {
-    "count": 29,
+    "count": 22,
     "sample": [
-      "F0005-add_conflict-F0005-S01-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
-      "F0005-add_vague_exception-F0005-S00-en: ValidationError: 1 validation error for ModelOutput\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
-      "F0005-lower_priority-F0005-S03-ja: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The ticket history indic...ct between R01 and R02.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
+      "F0005-add_vague_exception-F0005-S00-ja: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The ticket history indic...R01) that applies here.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
       "F0026-base-F0026-S03-ja: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The input indicates a 's...ersus the general rule.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
       "F0032-base-F0032-S00-ja: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The input indicates 'dat...s an exception applies.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
       "F0032-add_vague_exception-F0032-S00-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The input states 'data_s... the provided policies.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
       "F0040-base-F0040-S03-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The reason for absence i...proval in this context.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
       "F0040-flip_decision-F0040-S04-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The reason for absence i...t due to other' clause.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
-      "F0049-add_vague_exception-F0049-S05-ja: ValidationError: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
-      "F0052-add_conflict-F0052-S05-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The provided policies co... or exception handling.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long"
+      "F0052-add_conflict-F0052-S05-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The provided policies co... or exception handling.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
+      "F0073-base-F0073-S02-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The logical interpretati...ing negations resolve).\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
+      "F0094-base-F0094-S03-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'RESOLVED', 'c...nt a 2nd year student?'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0094-add_vague_exception-F0094-S04-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The input does not speci...s the policy threshold.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long"
     ]
   },
-  "parse_error_rate": 0.0483
+  "parse_error_rate": 0.0367
 }
