@@ -1,9 +1,9 @@
 {
   "samples": 600,
-  "valid_predictions": 578,
+  "valid_predictions": 577,
   "accuracy": 0.2467,
-  "macro_f1": 0.1853,
-  "weighted_f1": 0.2616,
+  "macro_f1": 0.1854,
+  "weighted_f1": 0.2617,
   "per_class": {
     "RESOLVED": {
       "precision": 0.6294,
@@ -24,9 +24,9 @@
       "support": 42
     },
     "AMBIGUOUS": {
-      "precision": 0.0663,
+      "precision": 0.0665,
       "recall": 0.6875,
-      "f1": 0.1209,
+      "f1": 0.1212,
       "support": 32
     },
     "OUT_OF_SCOPE": {
@@ -36,18 +36,18 @@
       "support": 72
     }
   },
-  "gap_detection_recall": 0.7341,
-  "gap_false_positive_rate": 0.5652,
-  "evidence_accuracy": 0.1567,
-  "evidence_precision": 0.4055,
-  "evidence_recall": 0.9427,
-  "evidence_accuracy_valid_only": 0.1626,
-  "evidence_precision_valid_only": 0.4055,
-  "evidence_recall_valid_only": 0.9801,
+  "gap_detection_recall": 0.7381,
+  "gap_false_positive_rate": 0.5616,
+  "evidence_accuracy": 0.1683,
+  "evidence_precision": 0.4155,
+  "evidence_recall": 0.9424,
+  "evidence_accuracy_valid_only": 0.175,
+  "evidence_precision_valid_only": 0.4155,
+  "evidence_recall_valid_only": 0.9806,
   "unsupported_decision_rate": 0.0,
   "unsupported_decision_rate_post_validation": 0.0,
   "unsupported_decision_violation_counts": {},
-  "structured_output_validity": 0.9633,
+  "structured_output_validity": 0.9617,
   "gold_distribution": {
     "RESOLVED": 276,
     "OUT_OF_SCOPE": 72,
@@ -57,19 +57,19 @@
   },
   "pred_distribution": {
     "CONFLICT": 60,
-    "AMBIGUOUS": 332,
+    "AMBIGUOUS": 331,
     "RESOLVED": 170,
     "MISSING": 16
   },
   "latency_ms": {
-    "mean": 37255.35,
-    "p50": 36390.6,
-    "p95": 50007.1
+    "mean": 37018.32,
+    "p50": 36291.1,
+    "p95": 50005.6
   },
-  "model": "base",
+  "model": "Qwen3.5-4B (base)",
   "predictions_file": "results/pred-base600.jsonl",
   "parse_errors": {
-    "count": 22,
+    "count": 23,
     "sample": [
       "F0005-add_vague_exception-F0005-S00-ja: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The ticket history indic...R01) that applies here.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
       "F0026-base-F0026-S03-ja: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The input indicates a 's...ersus the general rule.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long",
@@ -83,5 +83,5 @@
       "F0094-add_vague_exception-F0094-S04-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  String should have at most 500 characters [type=string_too_long, input_value=\"The input does not speci...s the policy threshold.\", input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long"
     ]
   },
-  "parse_error_rate": 0.0367
+  "parse_error_rate": 0.0383
 }
