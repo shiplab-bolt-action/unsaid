@@ -56,6 +56,10 @@ Unsaid Bench の評価結果を置く。**実際に測定した値だけを入�
 - 予測レコードの `input_sha256`（正解ラベルを除く入力のハッシュ）・`model`・`run_id`・
   `run_config` を正解データと照合し、不一致があれば評価を拒否して結果を保存しない。
   正解ラベルだけの変更は入力ハッシュを変えないため再採点できる。
+- 結果 JSON には検証済みの `run_id`・`run_config`・`served_model` と、正解データの
+  `gold_file`・`gold_sha256` を記録する。
+- `--extra-body` は JSON オブジェクトのみ受け付け、`model`・`messages`・`temperature`・
+  `max_tokens` の上書きは拒否する。
 
 ### 配信時の注意（実測で踏んだ罠）
 

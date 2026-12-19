@@ -118,6 +118,9 @@ uv run python training/scripts/evaluate.py \
 > 達しました。`--extra-body` で thinking を切るのが必須です。T4 実測の比較は
 > [results/README.md](results/README.md)。
 
+`--extra-body` は JSON オブジェクトのみ受け付け、専用引数がある `model` / `messages` /
+`temperature` / `max_tokens` の上書きは拒否します（`chat_template_kwargs` などは指定可）。
+
 `predict.py` は予測レコードに実行構成（`run_config` / `run_id`）と正解ラベルを除く入力の
 ハッシュ（`input_sha256`）を記録します。`evaluate.py` は正解データの入力ハッシュ、
 `--model`、`run_config`、ファイル全体の単一 run を照合し、不一致（来歴なしの旧形式を含む）が
@@ -128,6 +131,9 @@ uv run python training/scripts/evaluate.py \
 Evidence Accuracy / Unsupported Decision Rate / Structured Output Validity / Latency。
 証拠（`related_policies`）の Accuracy / Precision / Recall は全件対象（無効な予測は誤り・
 recall の FN に算入）と、有効な予測だけに限定した `*_valid_only` の両方を保存します。
+結果 JSON には検証済みの `run_id` / `run_config` / `served_model` と正解データの
+`gold_sha256` も記録します。
+
 `unsupported_decision_rate` はバリデーション前の生 JSON に、入力にない規則 ID / 根拠なしの
 RESOLVED / 2 件未満の CONFLICT が含まれる行の割合（分母は全件）で、内訳を
 `unsupported_decision_violation_counts` に、検証通過後の値（契約上 0）を

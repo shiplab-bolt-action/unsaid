@@ -103,6 +103,21 @@ def is_reusable(
     return _valid_record_output(record, policies)
 
 
+PROTECTED_EXTRA_KEYS = frozenset({"model", "messages", "temperature", "max_tokens"})
+
+
+def validate_extra_body(extra: object) -> dict | None:
+    """--extra-body は JSON オブジェクトのみ許可し、専用引数の上書きを拒否する。"""
+    if extra is None:
+        return None
+    if not isinstance(extra, dict):
+        raise ValueError("must be a JSON object")
+    conflicts = sorted(PROTECTED_EXTRA_KEYS.intersection(extra))
+    if conflicts:
+        raise ValueError("cannot override dedicated arguments: " + ", ".join(conflicts))
+    return extra
+
+
 def build_body(
     model: str,
     prompt: str,
@@ -121,8 +136,9 @@ def build_body(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
-    if extra:
-        body.update(extra)
+    validated = validate_extra_body(extra)
+    if validated:
+        body.update(validated)
     return json.dumps(body).encode()
 
 
@@ -263,9 +279,9 @@ def main() -> int:
     extra: dict | None = None
     if args.extra_body:
         try:
-            extra = json.loads(args.extra_body)
-        except json.JSONDecodeError as exc:
-            print(f"--extra-body が JSON ではありません: {exc}", file=sys.stderr)
+            extra = validate_extra_body(json.loads(args.extra_body))
+        except (json.JSONDecodeError, ValueError) as exc:
+            print(f"--extra-body が不正です: {exc}", file=sys.stderr)
             return 2
 
     load_dotenv()

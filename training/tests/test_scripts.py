@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from unsaid_training.provenance import config_payload, input_digest, sha256_json
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -102,6 +104,52 @@ def test_build_body_merges_extra() -> None:
     plain = json.loads(build_body("m", "p", "", 0.0, 512))
     assert [m["role"] for m in plain["messages"]] == ["user"], "system が空なら入れない"
     assert "chat_template_kwargs" not in plain
+
+    for bad in (
+        ["not", "an", "object"],
+        "string",
+        {"model": "model-b"},
+        {"messages": [{"role": "user", "content": "changed"}]},
+        {"temperature": 0.5},
+        {"max_tokens": 10},
+    ):
+        with pytest.raises(ValueError):
+            build_body("m", "p", "s", 0.0, 512, bad)  # type: ignore[arg-type]
+
+
+def test_predict_rejects_extra_body_override(tmp_path: Path) -> None:
+    input_path = tmp_path / "input.jsonl"
+    output_path = tmp_path / "output.jsonl"
+    input_path.write_text(json.dumps({"id": "x1", "instruction": "hello"}) + "\n", encoding="utf-8")
+    for extra_body in (
+        "[]",
+        '"string"',
+        '{"model":"model-b"}',
+        '{"messages":[{"role":"user","content":"Different prompt"}]}',
+        '{"temperature":0.5}',
+        '{"max_tokens":10}',
+    ):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPTS / "predict.py"),
+                "--input",
+                str(input_path),
+                "--output",
+                str(output_path),
+                "--base-url",
+                "http://127.0.0.1:1/v1",
+                "--model",
+                "model-a",
+                "--extra-body",
+                extra_body,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 2, result.stderr
+        assert not output_path.exists()
 
 
 def _run_evaluate(gold: Path, preds: Path, out: Path, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -208,6 +256,10 @@ def test_evaluate_accepts_valid_prediction(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     metrics = json.loads(out.read_text(encoding="utf-8"))
     assert metrics["model"] == "Test Model"
+    assert metrics["served_model"] == "model-a"
+    assert metrics["run_id"] == _provenance(row)["run_id"]
+    assert metrics["run_config"] == _provenance(row)["run_config"]
+    assert len(metrics["gold_sha256"]) == 64
     assert metrics["parse_error_rate"] == 0.0
     assert metrics["valid_predictions"] == 1
     assert metrics["evidence_accuracy"] == 1.0

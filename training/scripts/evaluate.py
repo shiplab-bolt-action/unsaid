@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -83,7 +84,8 @@ def main() -> int:
     ap.add_argument("--run-id", "--expected-run-id", dest="run_id", default=None, help="期待する実行構成の run_id")
     args = ap.parse_args()
 
-    gold_rows = [json.loads(x) for x in args.gold.read_text(encoding="utf-8").splitlines() if x]
+    gold_bytes = args.gold.read_bytes()
+    gold_rows = [json.loads(x) for x in gold_bytes.decode("utf-8").splitlines() if x]
     total = len(gold_rows)
     if total == 0:
         print("gold が空です", file=sys.stderr)
@@ -186,7 +188,13 @@ def main() -> int:
         latencies_ms=latencies or None,
         raw_payloads=raw_payloads,
     )
+    first_pred = next((pred_rows[row["id"]] for row in gold_rows if row["id"] in pred_rows), None)
     metrics["model"] = args.label or args.model
+    metrics["served_model"] = first_pred.get("model") if first_pred else None
+    metrics["run_id"] = first_pred.get("run_id") if first_pred else None
+    metrics["run_config"] = first_pred.get("run_config") if first_pred else None
+    metrics["gold_file"] = str(args.gold)
+    metrics["gold_sha256"] = hashlib.sha256(gold_bytes).hexdigest()
     metrics["predictions_file"] = str(args.predictions)
     metrics["parse_errors"] = {"count": len(errors), "sample": errors[:10]}
     metrics["parse_error_rate"] = round(fail_rate, 4)

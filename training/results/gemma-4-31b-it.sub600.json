@@ -71,6 +71,19 @@
     "p95": 3074.5
   },
   "model": "gemma-4-31b-it",
+  "served_model": "gemma-4-31b-it",
+  "run_id": "499dd3f9a6f4d8480660642ae6f0dc98550de7f8fb611c51115d733d32ffa457",
+  "run_config": {
+    "base_url": "https://api.prod.adaptionlabs.ai/api/v1",
+    "model": "gemma-4-31b-it",
+    "model_revision": "d70803a6c8479dae59b2ea0997f528c909fe163c1c8bd9e08cd1b29741d0d5c5",
+    "system_sha256": "b2114fe381181450bbb1e1e6f2f1693405f2c98b6e62bef442712f032cbd22fb",
+    "max_tokens": 512,
+    "temperature": 0.0,
+    "extra": {}
+  },
+  "gold_file": "data/test.sub600.jsonl",
+  "gold_sha256": "ae1ba2201a651724c4b0484f9a8a8caaf21680a26bdc8722b81032c4d3d3158e",
   "predictions_file": "results/pred-gemma-sub600.jsonl",
   "parse_errors": {
     "count": 39,
