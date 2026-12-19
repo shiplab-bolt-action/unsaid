@@ -73,7 +73,7 @@ Chrome E2E は一時 DB と動的ポートを利用します。本番文書や�
 
 ## Adaption でのモデル学習
 
-[対応モデル表](https://docs.adaptionlabs.ai/autoscientist/supported-models/) には Qwen 3.5 の 0.8B / 4B / 9B、Qwen 3.6 35B、Gemma、Llama、Mistral、GPT-OSS などが掲載されています。今回は [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) を第一候補にしました。日英の構造化出力を比較しやすい多言語モデルで、9B より小さく、SFT と LoRA に対応します。日本語での精度、速度、費用対効果は未測定です。時点・契約により異なるため check で一覧を再取得します。
+[対応モデル表](https://docs.adaptionlabs.ai/autoscientist/supported-models/) には Qwen 3.5 の 0.8B / 4B / 9B、Qwen 3.6 35B、Gemma、Llama、Mistral、GPT-OSS などが掲載されています。今回は [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) を第一候補にしました。日英の構造化出力を比較しやすい多言語モデルで、9B より小さく、SFT と LoRA に対応します。テスト 600 行の層化サブセットで測った Unsaid Bench の結果は [training/results/README.md](training/results/README.md) にあります。費用対効果は未測定です。時点・契約により異なるため check で一覧を再取得します。
 
 [AutoScientist](https://docs.adaptionlabs.ai/autoscientist/running-autoscientist/) の instruction は通常 1,000 実効行、対象の大型モデルは 10,000 行、alignment は 12,000 実効選好ペアが最低条件です。実効行数は元データと拡張分の合計です。今回は既知の正解を保持するため自動拡張を指定せず、[raw CSV](https://docs.adaptionlabs.ai/autoscientist/run-on-non-adapted-data/) の instruction を prompt、response を completion に割り当てます。
 
@@ -102,6 +102,8 @@ mkdir -p training/checkpoint
 tar xf training/Unsaid.tgz -C training/checkpoint
 vllm serve Qwen/Qwen3.5-4B --host 127.0.0.1 --enable-lora --max-lora-rank 64 --lora-modules Unsaid=training/checkpoint
 ```
+
+Colab T4 では `--enable-lora` はエンジン初期化に失敗しました。実際に通ったのは、`training/colab/merge_lora.py` でアダプターをベースに畳み込み、`--enforce-eager` 付きで配信し、Qwen3.5 の thinking を切る（`chat_template_kwargs: {"enable_thinking": false}`）手順です。[training/colab/unsaid_bench.ipynb](training/colab/unsaid_bench.ipynb) と [training/README.md](training/README.md) を参照してください。
 
 7. 別シェルで接続します。MODEL_URL は chat completions の完全な URL です。外部の場合は HTTPS と信頼できるホストを使い、必要な場合のみ MODEL_KEY を渡します。MODEL_KIND は設定者の申告であり、配信モデルが一致することを確認してください。
 

@@ -1,0 +1,104 @@
+{
+  "samples": 600,
+  "valid_predictions": 561,
+  "accuracy": 0.6417,
+  "macro_f1": 0.5618,
+  "weighted_f1": 0.659,
+  "per_class": {
+    "RESOLVED": {
+      "precision": 0.7559,
+      "recall": 0.808,
+      "f1": 0.7811,
+      "support": 276
+    },
+    "MISSING": {
+      "precision": 0.6364,
+      "recall": 0.5112,
+      "f1": 0.567,
+      "support": 178
+    },
+    "CONFLICT": {
+      "precision": 0.3864,
+      "recall": 0.4048,
+      "f1": 0.3953,
+      "support": 42
+    },
+    "AMBIGUOUS": {
+      "precision": 0.3793,
+      "recall": 0.3438,
+      "f1": 0.3607,
+      "support": 32
+    },
+    "OUT_OF_SCOPE": {
+      "precision": 0.86,
+      "recall": 0.5972,
+      "f1": 0.7049,
+      "support": 72
+    }
+  },
+  "gap_detection_recall": 0.5913,
+  "gap_false_positive_rate": 0.1558,
+  "evidence_accuracy": 0.5983,
+  "evidence_precision": 0.7085,
+  "evidence_recall": 0.861,
+  "evidence_accuracy_valid_only": 0.6399,
+  "evidence_precision_valid_only": 0.7085,
+  "evidence_recall_valid_only": 0.9007,
+  "unsupported_decision_rate": 0.035,
+  "unsupported_decision_rate_post_validation": 0.0,
+  "unsupported_decision_violation_counts": {
+    "resolved_without_evidence": 12,
+    "conflict_without_two_policies": 9
+  },
+  "structured_output_validity": 0.935,
+  "gold_distribution": {
+    "RESOLVED": 276,
+    "OUT_OF_SCOPE": 72,
+    "CONFLICT": 42,
+    "MISSING": 178,
+    "AMBIGUOUS": 32
+  },
+  "pred_distribution": {
+    "RESOLVED": 295,
+    "OUT_OF_SCOPE": 50,
+    "CONFLICT": 44,
+    "MISSING": 143,
+    "AMBIGUOUS": 29
+  },
+  "latency_ms": {
+    "mean": 1943.09,
+    "p50": 1578.1,
+    "p95": 3074.5
+  },
+  "model": "gemma-4-31b-it",
+  "served_model": "gemma-4-31b-it",
+  "run_id": "499dd3f9a6f4d8480660642ae6f0dc98550de7f8fb611c51115d733d32ffa457",
+  "run_config": {
+    "base_url": "https://api.prod.adaptionlabs.ai/api/v1",
+    "model": "gemma-4-31b-it",
+    "model_revision": "d70803a6c8479dae59b2ea0997f528c909fe163c1c8bd9e08cd1b29741d0d5c5",
+    "system_sha256": "b2114fe381181450bbb1e1e6f2f1693405f2c98b6e62bef442712f032cbd22fb",
+    "max_tokens": 512,
+    "temperature": 0.0,
+    "extra": {}
+  },
+  "gold_file": "data/test.sub600.jsonl",
+  "gold_sha256": "ae1ba2201a651724c4b0484f9a8a8caaf21680a26bdc8722b81032c4d3d3158e",
+  "predictions_file": "results/pred-gemma-sub600.jsonl",
+  "parse_errors": {
+    "count": 39,
+    "sample": [
+      "F0005-base-F0005-S05-en: ValidationError: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0005-lower_priority-F0005-S03-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0005-lower_priority-F0005-S06-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0010-delete_rule-F0010-S01-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0026-delete_rule-F0026-S03-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0032-base-F0032-S00-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0032-base-F0032-S02-en: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0032-add_conflict-F0032-S00-en: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0049-delete_rule-F0049-S04-en: ValidationError: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0052-drop_exceptions-F0052-S00-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error"
+    ]
+  },
+  "parse_error_rate": 0.065
+}

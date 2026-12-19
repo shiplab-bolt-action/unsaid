@@ -1,0 +1,25 @@
+{
+  "run_id": "eb30ebc9-7fbd-411a-9941-0957223b55a8",
+  "dataset_id": "52d527b4-0738-478a-bffb-3f7874fdc95a",
+  "model": "Qwen/Qwen3.5-4B",
+  "status": "succeeded",
+  "training_method": "instruction",
+  "iterations_completed": 1.0,
+  "max_iterations": 1.0,
+  "best_win_rate": 0.3032,
+  "download_available": true,
+  "created_at": "2026-12-14 15:48:07.845000+00:00",
+  "completed_at": "2026-12-14 16:33:48.719000+00:00",
+  "best_hyperparams": "BestHyperparams(training_type='lora', n_epochs=1.0, learning_rate=1e-05, batch_size='max', lora_r=16.0, lora_alpha=32.0, lora_dropout=0.0, lora_trainable_modules='k_proj,up_proj,o_proj,q_proj,down_proj,v_proj,gate_proj', lr_scheduler_type='cosine', min_lr_ratio=0.1, scheduler_num_cycles=0.5, warmup_ratio=0.1, max_grad_norm=1.0, weight_decay=0.0, train_on_inputs=False, dpo_beta=None, dpo_normalize_logratios_by_length=None, rpo_alpha=None, simpo_gamma=None)",
+  "rows": 13586,
+  "general_augmentation_rows": 9058,
+  "effective_rows": 22644,
+  "source": "training/data/train.csv",
+  "seed": 20260101,
+  "adapter": {
+    "r": 16,
+    "lora_alpha": 32,
+    "base": "Qwen/Qwen3.5-4B",
+    "artifact": "training/Unsaid.tgz"
+  }
+}

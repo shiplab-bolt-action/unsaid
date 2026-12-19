@@ -1,0 +1,104 @@
+{
+  "samples": 2502,
+  "valid_predictions": 2366,
+  "accuracy": 0.6507,
+  "macro_f1": 0.5498,
+  "weighted_f1": 0.6649,
+  "per_class": {
+    "RESOLVED": {
+      "precision": 0.7692,
+      "recall": 0.8193,
+      "f1": 0.7935,
+      "support": 1184
+    },
+    "MISSING": {
+      "precision": 0.6368,
+      "recall": 0.5182,
+      "f1": 0.5714,
+      "support": 714
+    },
+    "CONFLICT": {
+      "precision": 0.3417,
+      "recall": 0.4198,
+      "f1": 0.3767,
+      "support": 162
+    },
+    "AMBIGUOUS": {
+      "precision": 0.3519,
+      "recall": 0.2754,
+      "f1": 0.3089,
+      "support": 138
+    },
+    "OUT_OF_SCOPE": {
+      "precision": 0.8387,
+      "recall": 0.5987,
+      "f1": 0.6987,
+      "support": 304
+    }
+  },
+  "gap_detection_recall": 0.6134,
+  "gap_false_positive_rate": 0.1444,
+  "evidence_accuracy": 0.6087,
+  "evidence_precision": 0.7054,
+  "evidence_recall": 0.8626,
+  "evidence_accuracy_valid_only": 0.6437,
+  "evidence_precision_valid_only": 0.7054,
+  "evidence_recall_valid_only": 0.901,
+  "unsupported_decision_rate": 0.022,
+  "unsupported_decision_rate_post_validation": 0.0,
+  "unsupported_decision_violation_counts": {
+    "resolved_without_evidence": 43,
+    "conflict_without_two_policies": 12
+  },
+  "structured_output_validity": 0.9456,
+  "gold_distribution": {
+    "RESOLVED": 1184,
+    "OUT_OF_SCOPE": 304,
+    "CONFLICT": 162,
+    "AMBIGUOUS": 138,
+    "MISSING": 714
+  },
+  "pred_distribution": {
+    "RESOLVED": 1261,
+    "MISSING": 581,
+    "OUT_OF_SCOPE": 217,
+    "CONFLICT": 199,
+    "AMBIGUOUS": 108
+  },
+  "latency_ms": {
+    "mean": 2008.58,
+    "p50": 1583.6,
+    "p95": 3650.7
+  },
+  "model": "gemma-4-31b-it",
+  "served_model": "gemma-4-31b-it",
+  "run_id": "499dd3f9a6f4d8480660642ae6f0dc98550de7f8fb611c51115d733d32ffa457",
+  "run_config": {
+    "base_url": "https://api.prod.adaptionlabs.ai/api/v1",
+    "model": "gemma-4-31b-it",
+    "model_revision": "d70803a6c8479dae59b2ea0997f528c909fe163c1c8bd9e08cd1b29741d0d5c5",
+    "system_sha256": "b2114fe381181450bbb1e1e6f2f1693405f2c98b6e62bef442712f032cbd22fb",
+    "max_tokens": 512,
+    "temperature": 0.0,
+    "extra": {}
+  },
+  "gold_file": "data/test.full.jsonl",
+  "gold_sha256": "327f4ccfa82db62b886fbff77c3649d6a2eaa668e20c6e3f8c0266556083d61e",
+  "predictions_file": "results/pred-gemma-4-31b-it.jsonl",
+  "parse_errors": {
+    "count": 136,
+    "sample": [
+      "F0005-base-F0005-S05-en: ValidationError: 2 validation errors for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type\nclarification_question\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0005-lower_priority-F0005-S01-en: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0005-lower_priority-F0005-S03-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0005-lower_priority-F0005-S06-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, clarification_question must be set only for gaps [type=value_error, input_value={'status': 'CONFLICT', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0010-delete_rule-F0010-S01-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0010-delete_rule-F0010-S03-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0010-delete_rule-F0010-S06-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0010-delete_rule-F0010-S07-ja: ValidationError: 1 validation error for ModelOutput\n  Value error, RESOLVED requires at least one policy id [type=value_error, input_value={'status': 'RESOLVED', 'c...ification_question': ''}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+      "F0022-add_conflict-F0022-S04-en: ValidationError: 1 validation error for ModelOutput\nmissing_information\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+      "F0026-add_vague_exception-F0026-X00-en: ValidationError: 1 validation error for ModelOutput\ncategory\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type"
+    ]
+  },
+  "parse_error_rate": 0.0544
+}
